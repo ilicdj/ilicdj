@@ -1,0 +1,83 @@
+V4 — Revise the live creative wall in Blender and Nuxt
+
+Implement these changes in my existing project at
+C:\Users\Djole\Desktop\projects\portfolio-nuxt
+
+Start from the working V3 implementation and its editable Blender source. These directions supersede earlier instructions that conflict with them. Keep the working parts of the website, including the guitar, TypeScript scene, terminal companions, single Pinia pineapple, Starry Night footer, navigation, Lenis and selective colour system. Preserve unrelated edits and keep a recoverable V3 copy. Work locally through implementation and verification. No deployment.
+
+Do a focused correction pass. Capture the current problem before changing anything. Test adjustments in a live preview and rebake affected regions once the layout is settled. Avoid repeating the entire V3 production process.
+
+1. Reproduce the horizontal glitch first
+
+Open http://localhost:3000/ in the local browser, starting the existing project if needed. Check the actual Network responses for the loaded GLB, masks and lighting files. Identify which full or light asset is active. Reproduce slow and fast scrolling in both directions with a stationary cursor, then while moving it. Record a short before clip or frame sequence.
+
+Determine whether the horizontal line travels with the same point on the sculpture or remains at a fixed screen height. Use a temporary contrasting clear colour and mark panel joins in a debug view. Hold the relief at fixed heights, disable the pointer trail, and test with a constant unlit material. Reintroduce packed lighting, masks and feedback individually.
+
+One concrete lead from the uploaded assets is that the seven meshes wall_1 through wall_7 meet around GLB world Y = -18.0303, -36.0606, -54.0909, -72.1212, -90.1515 and -108.1818. After Draco decoding, all six joins have small gaps in Y, about 0.00026–0.00028 scene units in the full model and 0.00063–0.00065 in the light model. These may show up as intermittent thin lines during subpixel scrolling. Confirm against the files actually served. This is a testable lead, not a proven cause.
+
+If a line follows the geometry, match the adjoining boundary profiles and shared displacement baseline. Lock borders during simplification. Check again after compression and decoding. Prefer a continuous surface or identical shared boundary positions and displacement on both sides. Check the join to the footer too. If only lighting exposes it, check atlas gutters, mip bleeding, UV orientation, normals and exposure across all six states.
+
+If it follows the viewport or appears only with feedback enabled, inspect trail reprojection, stale or wrapped rows, UV clamping, clearing newly exposed pixels and fractional scroll deltas. If the whole image briefly splits, inspect camera updates, canvas movement, frame pacing and browser compositing. Fix the demonstrated cause. Do not hide the line with blur or CSS overlays.
+
+2. Make the interaction quicker and smoother
+
+Use https://immersive-g.com/ as the motion reference. Compare the same slow sweep, fast reversal and scroll gesture in each site where accessible. The present trail stays visible too long. I want a responsive leading edge and a soft, short release that lets adjacent motifs return to plaster independently.
+
+Use one animation clock. Advance Lenis once, read its smoothed scroll value, update the camera and its matrices, update the trail, then render once. Check for duplicated RAF callbacks, double easing, a second camera lerp or a canvas that scrolls in CSS while the camera also translates.
+
+Keep the trail attached to the wall during scrolling. Reproject previous history using the actual camera change or store the trail in wall coordinates. A stationary cursor should reveal newly passing artwork without repainting old colour onto a different object. Use a continuous segment between pointer samples, an aspect-correct soft brush and time-based decay. Avoid event-rate-dependent opacity, abrupt cutoffs and long chains of smoothing.
+
+Start with these editable targets measured at a point on the wall:
+- Relief reaches 90% in 90–150 ms and falls below 5% within 700–950 ms after leaving.
+- Pigment becomes visible just after the form emerges, reaches 90% in 200–350 ms and falls below 5% in 1.1–1.5 seconds.
+- Shadows follow the same relief value used by geometry. Leave a brief, subtle colour trace.
+Tune by watching actual motion. If a rapid sweep skips a motif, improve input sampling before lengthening the decay.
+
+Measure frame times and visible hitching on the same route before and after. Check both quality levels. Investigate repeated texture uploads, per-frame allocations, shader compilation during scroll, unnecessary draws and oversized render targets if they show up in profiling. Preserve native touch scrolling and reduced-motion behaviour.
+
+3. Correct the anime still life
+
+Use still.webp as the BEFORE image. It shows several mistakes to remove. Inspect the geometry in still, still_glass and still_accents and the corresponding masks. Do not delete an entire combined mesh just to remove one accessory.
+
+- Remove Gojo's sunglasses entirely, including frames, lenses, bridge, arms and any remaining contours on the hat.
+- Remove the entire object highlighted in my red rectangle. This is the folded band extending diagonally from under the brim to an oval emblem, its circular border and engraved symbol, and the narrow tail hanging below the shelf. Remove hidden parts under the brim too. Do not add a replacement headband or medallion. Preserve the brim and nearby leaves. Reconstruct the interrupted shelf edge and plaster underneath. Leave some clean space beneath the hat.
+- Remove the small vertical 707 luggage tag, its ring and loop on the left. Restore 707 separately as described below.
+- Clear all ghost geometry, obsolete mask assignments, colour activations, ambient occlusion and cast shadows from those removed items. Check both the resting and fully raised states.
+
+Luffy's straw hat
+Rebuild the silhouette. The current nearly top-down woven disc hides the most important feature. Tilt it toward a three-quarter view so the rounded dome, wide gently undulating straw brim and broad fabric band are visible in the website's front camera. The band must wrap the base of the crown with real width and thickness. Eliminate the thin blue-purple cord. Keep the weave fine, with slightly uneven braided edges and a few longer straw marks. Use the supplied hat reference if present. At rest it is plaster. When revealed, use warm straw tones and a clear rich red ribbon. No purple, blue or indigo anywhere on the hat. Inspect the live mask channels and colour conversion if the Blender preview and browser differ.
+
+NANA strawberry glasses
+Use the original NANA reference with the two clear tumblers and pink NANA lettering. The current V3 render is the before image. Rebuild one accurate intact master, duplicate it, then break only the second glass. Preserve the image's straight, near-parallel sides, minimal taper, fine elliptical rim and thick softly rounded transparent base. Aim for the pictured projected height around 1.8 times the width. Avoid a wide mouth and narrow foot. Place one slightly behind the other with a small overlap. Preserve one irregular missing rim section and a few small shards.
+
+Remove all winding vines, scattered leaves, star motifs and fruit down the body. The ONLY decoration is a single narrow circumferential row of printed strawberries near the top. Leave the lower two-thirds completely clear. Match the large front berry and partially visible side berries, raspberry-red bodies, small pale seeds, teal-green leafy caps and curved stems. Faint rear berries are seen through glass, not a second printed row. Use thin UV artwork following the cylinder. Avoid thick sculpted fruit. Keep the lettering off the glasses. Preserve a readable pale rim, clear-looking interior and solid base without expensive real-time refraction. Compare the reference and final camera view side by side.
+
+4. Restore the two birds and 707
+
+Use the actual V2 composition. Import the supplied V2-707-branch.glb, or use the original door node from creative-wall-v2.glb. Use one source only. The standalone file is centred around its local origin and has a neutral preview material. Reposition it and rebake into the current wall. Do not use the old world placement blindly.
+
+Match image(3).webp. Two perched birds lean toward each other, almost touching beaks, on one uneven sweeping bough. Suspend the wide softly rounded rectangular plaque by two short cords. Retain the raised 707, smaller ナナ beneath and leaf crossing its lower-right corner. Restore the composition as its own vignette adjacent to the glasses, with enough room for the birds and lettering. Use the repeated lower lily area if space is needed, retaining the main pond. There must be only one 707 sign.
+
+5. Recompose the technology section
+
+Remove the table and form vignettes as UI objects, including their panels, rows, fields, buttons, text, hangers and leftover panel shadows. Check the combined table and form meshes. Reuse good branch or bird geometry only where it serves the new composition.
+
+Keep the current eight Lucide icons. Add dashboard symbols drawn from the project's actual Lucide paths. Start with LayoutDashboard, ChartColumn, ChartPie, ListFilter, SlidersHorizontal, Bell, CalendarDays, Users, Folder, FileText, Download and RefreshCw. Check available icon names in the installed version.
+
+Use the existing icons and both vacated areas as one connected environment. Group analytics, people and notifications, files and actions in loose asymmetric clusters. Use a few larger anchors, medium companions and shallow secondary marks. Let a branch pass behind selected symbols and let fine stems disappear into the plaster. Maintain Lucide's open shapes, rounded caps and readable stroke proportions. Leave space around the smallest marks. Avoid a rigid grid, a collection of framed buttons or new dashboard screenshots. At normal viewport size the groups should read as one sculpted scene.
+
+Move the TanStack palm out of the pond composition and place it immediately beside the existing Pinia pineapple. Check the pond mesh for combined geometry. Let the palm arc gently behind the pineapple without obscuring the crown or face. The pairing must be visible in one ordinary viewport. Keep one palm and one pineapple. Repair the former palm location with quiet water, pads and a few fading ripples.
+
+6. Tennis
+
+Keep only the existing three tennis balls in their overlapping arrangement, including 24 on the front ball. Preserve the curved seams and subtle felt. No racket, strings, handle, hoop, racket-shaped background impression or baked shadow anywhere. The supplied full model already shows three balls. Inspect the light variant, fallback still, cached files and older runtime assets before remodelling anything. tennis_masks.webp is packed mask data. Its red and green are channel identifiers, not the intended visible colours.
+
+7. Finish and verify
+
+Make the sculpting feel less uniformly clean through selective detail. Soften portions of the branch into the plaster, vary leaf folds, keep broad resting surfaces and sharpen only selected overlaps. Avoid uniform grain, artificial scratches, heavy outlines and washed-out lighting.
+
+Update the Blender source and generation scripts, regenerate both full and light GLBs, changed lighting states including neighbouring shadow receivers, colour masks, asset manifest and fallback still. Check the final runtime bindings, file versions and caches. The uploaded GLBs contain UVs and no embedded texture images, so verify the external maps as well as the meshes.
+
+Run the actual Nuxt homepage and production build. Verify both quality modes, mobile and desktop, slow and rapid scrolling across every panel join, stationary and moving pointers, and activation followed by complete decay. Review the anime scene at rest, half raised and fully activated. Check that no removed object returns at any stage.
+
+Finish with a concise report showing the confirmed glitch cause or remaining uncertainty, measured motion and frame-time changes, edited assets and before/after screenshots. Include a short scrolling clip if available. Distinguish tests actually run from anything that still needs checking on my device. Leave the local preview available if practical.
