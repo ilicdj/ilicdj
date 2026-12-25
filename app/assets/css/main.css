@@ -1,5 +1,25 @@
+:root {
+  /* Must be the same colour as `plaster` in app/wall/wall.config.ts, or the edges of the canvas show. */
+  --plaster: #c6c5c2;
+  --ink: #1b1a18;
+  --ink-soft: #55534e;
+  --page-margin: clamp(1.25rem, 2.2vw, 2.25rem);
+}
+
 body,
 html {
-  background-color: black;
-  color: white;
+  margin: 0;
+  background-color: var(--plaster);
+  color: var(--ink);
+  font-family: 'Hanken Grotesk', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

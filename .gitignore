@@ -22,3 +22,9 @@ logs
 .env
 .env.*
 !.env.example
+
+# Creative wall: Blender masters are up to 500 MB (GitHub allows 100 MB), example.glb is not ours
+*.blend
+*.blend1
+app/assets/example.glb
+__pycache__/
