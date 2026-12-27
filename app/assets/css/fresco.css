@@ -1,0 +1,24 @@
+/*
+ * The two faces drawn for this wall. One weight each; the slant of Mano is part of its drawing.
+ * The files stay in app/assets/fonts, so they are self-hosted and get a hashed name.
+ */
+@font-face {
+  font-family: 'Fresco Incisa';
+  src: url('~/assets/fonts/FrescoIncisa.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Fresco Mano';
+  src: url('~/assets/fonts/FrescoMano.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --incisa: 'Fresco Incisa', Georgia, 'Times New Roman', serif;
+  --mano: 'Fresco Mano', Georgia, 'Times New Roman', serif;
+}
