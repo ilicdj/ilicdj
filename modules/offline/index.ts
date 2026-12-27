@@ -19,11 +19,14 @@ export default defineNuxtModule({
     const version = createHash('sha256').update(page).update(worker).digest('hex').slice(0, 12)
 
     const dir = resolve(nuxt.options.buildDir, 'offline')
-    await mkdir(dir, { recursive: true })
-    await Promise.all([
-      writeFile(resolve(dir, 'offline.html'), page),
-      writeFile(resolve(dir, 'sw.js'), worker.replace('__VERSION__', version)),
-    ])
+    // Not earlier: `nuxt build` empties the build folder once all modules are set up, and the files would be gone.
+    nuxt.hook('build:before', async () => {
+      await mkdir(dir, { recursive: true })
+      await Promise.all([
+        writeFile(resolve(dir, 'offline.html'), page),
+        writeFile(resolve(dir, 'sw.js'), worker.replace('__VERSION__', version)),
+      ])
+    })
     nuxt.hook('nitro:config', (config) => {
       config.publicAssets ||= []
       config.publicAssets.push({ dir, baseURL: '/', maxAge: 0 })
