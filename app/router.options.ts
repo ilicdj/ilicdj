@@ -10,6 +10,9 @@ export default {
   async scrollBehavior(to, from, saved) {
     const { $lenis } = useNuxtApp()
     if (saved) return saved
+    // Scrolling has changed the address, not the other way round: see useSectionInAddress.ts. The same route twice is a click
+    // on the link of the section that is already shown.
+    if (to !== from && from !== START_LOCATION && history.state?.followed) return false
     if (to.path !== from.path) await nextTick()
     const target = to.hash ? document.getElementById(to.hash.slice(1)) : null
     if (target) {
@@ -19,6 +22,7 @@ export default {
         immediate: from === START_LOCATION || to.path !== from.path,
         duration: wallConfig.scroll.anchorDuration,
         easing: t => 1 - (1 - t) ** 4,
+        userData: { toSection: true },
       })
       return false
     }

@@ -1,9 +1,25 @@
 :root {
-  /* Must be the same colour as `plaster` in app/wall/wall.config.ts, or the edges of the canvas show. */
-  --plaster: #c6c5c2;
+  /* The bare wall in the morning, so that it seems to be there before it has loaded. */
+  --plaster: #cbc9c4;
   --ink: #1b1a18;
   --ink-soft: #55534e;
+  /* Iron oxide, for the lines written by hand. */
+  --pigment: #5a2016;
   --page-margin: clamp(1.25rem, 2.2vw, 2.25rem);
+}
+
+/* Set by the wall once night has fallen, see useCreativeWall.ts. */
+:root[data-night] {
+  --ink: #f1ebdc;
+  --ink-soft: #c9c6bd;
+  --pigment: #f6e3c4;
+}
+
+/* While a note is open the page rests. Its scrollbar keeps its room, or the whole wall would be measured again,
+   and that strip takes the colour of the dimmed wall beside it, see WallNote.vue. */
+html.lenis-stopped {
+  scrollbar-gutter: stable;
+  background-color: color-mix(in srgb, var(--wall-now, var(--plaster)) 64%, rgb(38 31 24));
 }
 
 body,
@@ -13,13 +29,4 @@ html {
   color: var(--ink);
   font-family: 'Hanken Grotesk', system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
-}
-
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
 }

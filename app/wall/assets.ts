@@ -1,77 +1,54 @@
-import { Box3, BufferAttribute, ClampToEdgeWrapping, LinearFilter, LinearMipmapLinearFilter, Matrix3, Mesh, NoColorSpace, RepeatWrapping, Texture, Vector3 } from 'three/webgpu'
+import { Box3, BufferAttribute, ClampToEdgeWrapping, LinearFilter, LinearMipmapLinearFilter, Mesh, NoColorSpace, RepeatWrapping, Texture, Vector3 } from 'three/webgpu'
 import type { BufferGeometry } from 'three/webgpu'
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { isLamp, nearLamp } from './lamp'
+import type { LampPart } from './lamp'
 import { wallConfig } from './wall.config'
-import type { AtlasTextures, Surface } from './materials'
+import type { Surface } from './materials'
+// STARRY NIGHT, off for now
+// import type { NightTextures } from './night'
+import type { PlasterTextures } from './plaster'
 import type { WallQuality } from './wall.types'
 
-export interface WallPiece { name: string, geometry: BufferGeometry, x: number, y: number, surface: Surface, atlas: string }
-
-/** Whole-wall trowel marks and the repeating grain. */
-export interface SkinTextures { strokes: Texture, grain: Texture }
+export interface WallPiece {
+  name: string
+  geometry: BufferGeometry
+  x: number
+  y: number
+  surface: Surface | LampPart
+  /** Which front views of the sculpture cover this mesh: one, or two where it crosses their seam. */
+  forms: number[]
+  // STARRY NIGHT, off for now
+  // /** Whether light from the painted night reaches it. */
+  // nearStars: boolean
+  /** Whether light from the lamp reaches it. */
+  nearLamp: boolean
+}
 
 export interface WallAssets {
   pieces: WallPiece[]
-  light: Record<string, AtlasTextures>
+  plaster: PlasterTextures
+  // STARRY NIGHT, off for now
+  // night: NightTextures
+  wash: Texture
   tennisMask: Texture
-  skin: SkinTextures
-  night: Texture
   bounds: Box3
+  /** Every image on the GPU, for uploads ahead of time and for the debug panel. */
+  textures: Texture[]
   dispose: () => void
 }
 
-/**
- * Which material and lighting atlas a mesh uses. The rules come from the shader guide, section 4.
- * Coloured parts have an atlas of their own. The light is photographed from the front, and what lies
- * behind them comes into view when one looks at them from a slight angle.
- */
-function describe(material: string): { surface: Surface, atlas: string } {
-  if (material === 'accents') return { surface: 'accents', atlas: 'coloured_parts' }
-  if (material === 'glass_alabaster') return { surface: 'glass', atlas: 'coloured_parts' }
-  if (material === 'plaster_starry_night') return { surface: 'night', atlas: 'starry_night' }
-  if (material === 'plaster_tennis') return { surface: 'tennis', atlas: 'starry_night' }
-  return { surface: 'plaster', atlas: material.replace('plaster_', '') }
-}
+const SURFACES: Record<string, Surface | LampPart> = { lamp_shade: 'lamp shade', lamp_mount: 'lamp mount', accents: 'accents', glass_alabaster: 'glass', /* STARRY NIGHT, off for now: plaster_starry_night: 'night', */ plaster_tennis: 'tennis' }
 
-/**
- * Recomputes the atlas coordinates from the vertex positions.
- *
- * Every scene was photographed straight from the front, so its atlas coordinate is a plain linear
- * function of (x, y). In the file, side faces that the Blender camera could not see all point to
- * one neutral pixel, which would show as jagged slivers along raised edges. We recover the linear
- * function from the faces that were seen and apply it to every vertex: each side face then takes
- * the light of the edge it belongs to.
- */
-function projectAtlas(geometry: BufferGeometry) {
-  const position = geometry.getAttribute('position')
-  const uv = geometry.getAttribute('uv')
-  // The neutral pixel lies in the bottom left corner of the atlas; glTF counts v from the top.
-  const seen = (i: number) => uv.getX(i) > 0.006 || uv.getY(i) < 0.994
-  // Least squares for u and v: three unknowns each, in x, y and 1.
-  const step = Math.max(1, Math.floor(position.count / 4000))
-  const m = new Matrix3().set(0, 0, 0, 0, 0, 0, 0, 0, 0)
-  const e = m.elements
-  const u = new Vector3()
-  const v = new Vector3()
-  for (let i = 0; i < position.count; i += step) {
-    if (!seen(i)) continue
-    const row = [position.getX(i), position.getY(i), 1] as const
-    for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) e[c * 3 + r]! += row[r]! * row[c]!
-    u.add(new Vector3(...row).multiplyScalar(uv.getX(i)))
-    v.add(new Vector3(...row).multiplyScalar(uv.getY(i)))
-  }
-  m.invert()
-  u.applyMatrix3(m)
-  v.applyMatrix3(m)
-  const out = new Float32Array(position.count * 2)
-  for (let i = 0; i < position.count; i++) {
-    const x = position.getX(i)
-    const y = position.getY(i)
-    out[i * 2] = u.x * x + u.y * y + u.z
-    out[i * 2 + 1] = v.x * x + v.y * y + v.z
-  }
-  geometry.setAttribute('uv', new BufferAttribute(out, 2))
+/** The front views that lie behind a stretch of wall. The night has one of its own. */
+function formsFor(surface: WallPiece['surface'], top: number, foot: number) {
+  // STARRY NIGHT, off for now
+  // if (surface === 'night') return [2]
+  const [upper, lower] = wallConfig.frame.forms
+  if (-foot <= lower!.top + 0.02) return [0]
+  if (-top >= upper!.height - 0.02) return [1]
+  return [0, 1]
 }
 
 /**
@@ -130,11 +107,24 @@ function closeJoins(geometry: BufferGeometry, lattice: number) {
   }
 }
 
+/** The body of a response, reporting the bytes that have arrived so far. */
+async function receive(response: Response, onBytes: (bytes: number) => void) {
+  if (!response.body) return response.blob()
+  const reader = response.body.getReader()
+  const chunks: BlobPart[] = []
+  let bytes = 0
+  for (let part = await reader.read(); !part.done; part = await reader.read()) {
+    chunks.push(part.value)
+    onBytes(bytes += part.value.length)
+  }
+  return new Blob(chunks, { type: response.headers.get('content-type') ?? '' })
+}
+
 /** Loads an image as plain numbers: no colour management, no flipping, decoded off the main thread. */
-async function loadData(url: string, signal: AbortSignal) {
+async function loadData(url: string, signal: AbortSignal, onBytes: (bytes: number) => void) {
   const response = await fetch(url, { signal })
   if (!response.ok) throw new Error(`${url}: ${response.status}`)
-  const image = await createImageBitmap(await response.blob(), { colorSpaceConversion: 'none', imageOrientation: 'none', premultiplyAlpha: 'none' })
+  const image = await createImageBitmap(await receive(response, onBytes), { colorSpaceConversion: 'none', imageOrientation: 'none', premultiplyAlpha: 'none' })
   const texture = new Texture(image)
   texture.colorSpace = NoColorSpace
   texture.flipY = false
@@ -146,37 +136,49 @@ async function loadData(url: string, signal: AbortSignal) {
   return texture
 }
 
+/** `onProgress` gets the share of all bytes that has arrived. Unpacking the model comes after that. */
 export async function loadWallAssets(quality: WallQuality, signal: AbortSignal, onProgress: (share: number) => void): Promise<WallAssets> {
-  const { path, model, atlases, tennisMask, strokes, grain, night } = wallConfig.assets
-  const suffix = quality === 'light' ? '@1024' : ''
-  const draco = new DRACOLoader().setDecoderPath(`${path}draco/`)
-  const steps = atlases.length * 2 + 5
-  let done = 0
-  const step = <T>(value: T) => {
-    onProgress(++done / steps)
-    return value
+  const { path, model, form, trowel, grain, accents, pigment, /* STARRY NIGHT, off for now: nightStrokes, nightColour, */ tennisMask, sizes } = wallConfig.assets
+  const suffix = quality === 'light' ? '@half' : ''
+  // Fetched together with the model. Otherwise the decoder would only be asked for once the model is there.
+  const draco = new DRACOLoader().setDecoderPath(`${path}draco/`).preload()
+  const files = [trowel, grain, accents, pigment, /* STARRY NIGHT, off for now: nightStrokes, nightColour, */ tennisMask, ...form]
+
+  // Every file counts by its size, so progress moves as fast as the connection does.
+  const size = (file: string) => ((sizes[quality] as Record<string, number>)[file] ?? 30) * 1000
+  const total = [model[quality], ...files].reduce((sum, file) => sum + size(file), 0)
+  let arrived = 0
+  const count = (file: string) => {
+    let before = 0
+    return (bytes: number) => {
+      const now = Math.min(bytes, size(file))
+      arrived += now - before
+      before = now
+      onProgress(arrived / total)
+    }
   }
 
   const textures: Texture[] = []
-  const data = (file: string) => loadData(path + file, signal).then((t) => {
+  const data = async (file: string) => {
+    // Small or tiling pictures have one size only.
+    const half = ![grain, tennisMask /* STARRY NIGHT, off for now: , nightColour */].includes(file as never) ? suffix : ''
+    const counted = count(file)
+    const t = await loadData(`${path}${file}${half}.avif`, signal, counted)
+    counted(Infinity)
+    t.name = file
     textures.push(t)
-    return step(t)
-  })
+    return t
+  }
 
   try {
-    const [gltf, mask, strokesMap, grainMap, nightMap, ...pairs] = await Promise.all([
-      new GLTFLoader().setDRACOLoader(draco).loadAsync(path + model[quality]).then(step),
-      data(tennisMask),
-      data(strokes),
-      data(grain),
-      data(night),
-      ...atlases.map(async (atlas) => {
-        const [a, b] = await Promise.all(['A', 'B'].map(s => data(`light/relief_lighting_${s}_${atlas}${suffix}.avif`)))
-        return [atlas, { a: a!, b: b! }] as const
-      }),
-    ])
+    const modelCounted = count(model[quality])
+    const [gltf, trowelMap, grainMap, accentsMap, wash, /* STARRY NIGHT, off for now: strokes, colour, */ mask, ...forms] = await Promise.all([
+      new GLTFLoader().setDRACOLoader(draco).loadAsync(path + model[quality], e => modelCounted(e.loaded)),
+      ...files.map(data),
+    ]) as [Awaited<ReturnType<GLTFLoader['loadAsync']>>, ...Texture[]]
+    modelCounted(Infinity)
     signal.throwIfAborted()
-    grainMap.wrapS = grainMap.wrapT = RepeatWrapping
+    grainMap!.wrapS = grainMap!.wrapT = RepeatWrapping
 
     const pieces: WallPiece[] = []
     const bounds = new Box3()
@@ -185,26 +187,43 @@ export async function loadWallAssets(quality: WallQuality, signal: AbortSignal, 
       if (!(o instanceof Mesh)) return
       const material = (Array.isArray(o.material) ? o.material[0] : o.material) as { name: string, dispose: () => void }
       const geometry = o.geometry as BufferGeometry
-      // The file holds the raised sculpture, so its bounds enclose every flatter state as well: safe for culling.
+      // STARRY NIGHT, off for now: its three meshes are in the model, but not on the wall. Take this block out to bring them back.
+      if (o.name.startsWith('starry_night_')) {
+        geometry.dispose()
+        material.dispose()
+        return
+      }
       if (o.name.startsWith('wall_')) closeJoins(geometry, wallConfig.assets.lattice)
       geometry.computeBoundingSphere()
       geometry.computeBoundingBox()
       // The camera may show the plaster from edge to edge, but nothing beyond it. Branches can reach further.
       if (/^(wall|starry_night)_/.test(o.name)) bounds.expandByObject(o)
-      geometry.deleteAttribute('color')
-      projectAtlas(geometry)
-      if (material.name === 'accents') anchorPieces(geometry, wallConfig.memory.wholePiece)
-      pieces.push({ name: o.name, geometry, x: o.position.x, y: o.position.y, ...describe(material.name) })
+      // The one uv set left in the file holds the region masks, see slim.py. Everything else is read at the place on the wall.
+      const mask = geometry.getAttribute('uv')
+      if (mask) {
+        geometry.setAttribute('uv1', mask)
+        geometry.deleteAttribute('uv')
+      }
+      // The lamp reads its normals from the cross-section, see lamp.ts.
+      if (isLamp(SURFACES[material.name] ?? '')) geometry.deleteAttribute('normal')
+      if (material.name === 'accents') anchorPieces(geometry, wallConfig.pigment.wholePiece)
+      const surface = SURFACES[material.name] ?? 'plaster'
+      const box = geometry.boundingBox!
+      const [top, foot] = [o.position.y + box.max.y, o.position.y + box.min.y]
+      pieces.push({ name: o.name, geometry, x: o.position.x, y: o.position.y, surface, forms: formsFor(surface, top, foot), /* STARRY NIGHT, off for now: nearStars: surface === 'plaster' && foot < 14 - wallConfig.frame.night.top, */ nearLamp: o.name.startsWith('wall_') && nearLamp(top, foot) })
       material.dispose()
     })
+    bounds.min.y = Math.max(bounds.min.y, -wallConfig.frame.foot)
 
     return {
       pieces,
-      light: Object.fromEntries(pairs),
-      tennisMask: mask,
-      skin: { strokes: strokesMap, grain: grainMap },
-      night: nightMap,
+      plaster: { forms: forms as Texture[], trowel: trowelMap!, grain: grainMap!, accents: accentsMap! },
+      // STARRY NIGHT, off for now
+      // night: { colour: colour!, strokes: strokes! },
+      wash: wash!,
+      tennisMask: mask!,
       bounds,
+      textures,
       dispose() {
         for (const p of pieces) p.geometry.dispose()
         for (const t of textures) {

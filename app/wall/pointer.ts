@@ -6,8 +6,8 @@ export class PointerTracker {
   x = 0
   y = 0
   active = false
-  /** True after the first real movement, used to end the intro. */
-  used = false
+  /** Where the last finger came down, until the wall has taken note of it. A short tap calls pigment back as well. */
+  readonly tap = { x: 0, y: 0, until: 0 }
   /** False on devices that only have touch. */
   readonly hover: boolean
   /** Time of the last movement, from performance.now(). */
@@ -22,7 +22,14 @@ export class PointerTracker {
     addEventListener('pointerdown', mouse, options)
     // Touch events go on during native scrolling, pointer events are cancelled by it.
     const touch = (e: TouchEvent) => { const t = e.touches[0]; if (t) this.move(t.clientX, t.clientY) }
-    addEventListener('touchstart', touch, options)
+    addEventListener('touchstart', (e: TouchEvent) => {
+      const t = e.touches[0]
+      if (!t) return
+      this.tap.x = t.clientX
+      this.tap.y = t.clientY
+      this.tap.until = performance.now() + 700
+      touch(e)
+    }, options)
     addEventListener('touchmove', touch, options)
     addEventListener('touchend', () => this.release(), options)
     addEventListener('touchcancel', () => this.release(), options)
@@ -34,7 +41,7 @@ export class PointerTracker {
   private move(x: number, y: number) {
     this.x = x
     this.y = y
-    this.active = this.used = true
+    this.active = true
     this.movedAt = performance.now()
     this.onInput()
   }

@@ -1,0 +1,111 @@
+<!DOCTYPE html><html lang="en"><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1">
+<title>Living Fresco · Lettering study</title>
+<style>
+{{FONTS}}
+*{box-sizing:border-box}html{background:#f7f4ec;color:#272820;font:15px/1.5 Arial,sans-serif;--red:#943c23;--line:#c8c4b7}
+body{margin:0 auto;max-width:1580px;padding:0 5vw}header,footer,.tools,.cap,.proof{display:flex;align-items:center;justify-content:space-between}
+header{height:96px;border-bottom:1px solid var(--line)}.brand{display:flex;align-items:center;gap:16px;font:31px "Fresco Incisa";letter-spacing:-.018em}
+svg{width:48px;color:var(--red)}.small,label,button{font:600 11px/1.5 Arial,sans-serif;letter-spacing:.14em;text-transform:uppercase}
+.small{color:#5a594f}.tools{gap:30px;margin:26px 0}label{display:grid;gap:6px;color:#635e51;min-width:0}label:first-child{flex:1}input{color:inherit;accent-color:var(--red);min-width:0}
+input[type=text]{background:transparent;border:none;border-bottom:1px solid #868377;font:22px "Fresco Incisa";height:36px;width:100%;color:#22231b;border-radius:0}input[type=range]{width:13vw;max-width:200px;height:30px;margin:3px 0}
+button{color:var(--red);border:1px solid #b99784;background:none;border-radius:30px;padding:12px 20px;cursor:pointer}button:hover{background:#f0e1d5}
+main{position:relative;overflow:hidden;background:#e5d9c6}.cap{padding:18px 25px 0}.cap .small{color:#463f32}.cap b, .proof b{color:var(--red);margin-right:12px}
+section+section{border-top:1px solid #6e4d2a36}canvas{width:100%;height:clamp(145px,15vw,238px);display:block}
+section{position:relative}section span{position:absolute;top:61%;left:50%;transform:translate(-50%,-50%);width:95%;text-align:center;overflow-wrap:anywhere;font-size:5vw}span[hidden]{display:none}
+#status{font-size:13px;color:#58564c;margin:12px 0 30px;min-height:20px}.proof{align-items:flex-start;gap:5%;border-top:1px solid var(--line);padding-top:24px}
+article{flex:1;min-width:0}.proof h2{margin:10px 0;font-size:clamp(37px,4.2vw,67px);line-height:1.2;font-weight:400}
+article p{margin:10px 0;font-size:clamp(21px,2.04vw,34px);line-height:1.43;overflow-wrap:anywhere}
+article .sample{font-size:22px;line-height:1.5;border-top:1px solid var(--line);padding-top:18px;margin-top:18px}footer{margin:35px 0;border-top:1px solid var(--line);padding-top:16px;gap:18px}
+@media(max-width:720px){body{padding:0 4vw}header{height:74px}.brand{font-size:23px;gap:9px}svg{width:34px}header .small{font-size:9px;text-align:right;max-width:96px}.tools{display:grid;grid-template-columns:1fr 1fr auto;gap:14px;margin:19px 0}label:first-child{grid-column:1/-1}input[type=range]{width:100%}label,button,.small{font-size:10px;letter-spacing:.09em}button{padding:10px 13px}.cap{padding:14px 12px 0}canvas{height:106px}.proof{display:block}.proof article+article{border-top:1px solid var(--line);margin-top:35px;padding-top:20px}footer{align-items:flex-start}.sample{font-size:20px!important}}
+</style>
+<header><div class=brand><svg viewBox="0 0 56 48" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 33H54M8 40H48M15 46H41M13 33a15 15 0 0 1 30 0M28 2V14M6 11L15 20M50 11L41 20M16 5L21 16M40 5L35 16M0 21L11 26M56 21L45 26"/></svg>Living Fresco</div><div class=small>Lettering study &nbsp; / &nbsp; 01</div></header>
+<div class=tools>
+<label>Try both faces<input type=text id=copy maxlength=44 value="The Hours We Keep" autocomplete=off spellcheck=false></label>
+<label>Light angle<input type=range id=sun value=32 min=0 max=180></label>
+<label>Pigment<input type=range id=pigment value=84 min=0 max=100></label>
+<button id=reset>Reset</button></div>
+<main>
+<section><div class=cap><div class=small><b>01</b> Fresco Incisa</div><div class=small>Cut in stone</div></div><canvas aria-hidden=true></canvas><span class=fresco-heading></span></section>
+<section><div class=cap><div class=small><b>02</b> Fresco Mano</div><div class=small>Pen lettering</div></div><canvas aria-hidden=true></canvas><span class=fresco-note></span></section>
+</main>
+<div id=status role=status>Loading the two distance fields…</div>
+<div class=proof>
+<article class=fresco-heading><div class=small><b>I</b> Upright Roman</div><h2>Fresco Incisa</h2></article>
+<article class=fresco-note><div class=small><b>II</b> Roman pen hand</div><h2>Fresco Mano</h2></article>
+</div>
+<footer class=small><div>185 characters per face</div><div>Living Fresco &nbsp; • &nbsp; v0.91</div></footer>
+<script>
+const q=s=>document.querySelector(s),all=s=>[...document.querySelectorAll(s)]
+const input=q('#copy'),sun=q('#sun'),pig=q('#pigment'),statusLine=q('#status')
+for(const a of all('article'))a.insertAdjacentHTML('beforeend','<p>ABCDEFGHIJKLM<br>NOPQRSTUVWXYZ<br>abcdefghijklmnopqrstuvwxyz<br>0123456789 &amp; 707 · 19:07<br>Čč Ćć Đđ Šš Žž</p><p class=sample>At the edge of the garden, the last light catches the rim of a broken glass.</p><p class=sample lang=sr-Latn>Đorđe Ilić · Čačak<br>Žuti prozor, tiha noć i šum lišća.</p>')
+{{LAYOUT}}
+const data={{DATA}}
+const faces=[],clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v))
+const sample=(f,x,y,k)=>{
+ const x0=Math.floor(x),y0=Math.floor(y),dx=x-x0,dy=y-y0,w=f.w*4,o=(x0+f.w*y0)*4+k,d=f.bytes
+ return (d[o]*(1-dx)+d[o+4]*dx)*(1-dy)+(d[o+w]*(1-dx)+d[o+w+4]*dx)*dy
+}
+function raster(face,i,run,em){
+ const c=all('canvas')[i],dpr=Math.min(2,window.devicePixelRatio||1)
+ const w=c.width=Math.round(c.clientWidth*dpr),h=c.height=Math.round(c.clientHeight*dpr)
+ const ox=(w-run.advance*em)/2,oy=Math.max(h*.455+em*.245,Math.max(...run.quads.map(g=>g.y1)) * em),range=12*em/96
+ const edge=new Float32Array(w*h).fill(-range/2),distance=new Float32Array(w*h).fill(-range/2)
+ for(const a of run.quads){
+  const X=ox+em*a.x0,Y=oy-em*a.y1,R=ox+em*a.x1,B=oy-em*a.y0
+  for(let y=Math.max(0,Math.floor(Y));y<Math.min(h,B);y++)for(let x=Math.max(0,Math.floor(X));x<Math.min(w,R);x++){
+   const u=clamp(a.u0*face.w-.5+(x+.5-X)*96/em,0,face.w-1.001),v=clamp((1-a.v1)*face.h-.5+(y+.5-Y)*96/em,0,face.h-1.001)
+   const r=sample(face,u,v,0),g=sample(face,u,v,1),b=sample(face,u,v,2)
+   const med=Math.max(Math.min(r,g),Math.min(Math.max(r,g),b))
+   const j=y*w+x
+   edge[j]=Math.max(edge[j],range*(med/255-.5))
+   distance[j]=Math.max(distance[j],range*(sample(face,u,v,3)/255-.5))
+  }
+ }
+ const ctx=c.getContext('2d'),im=ctx.createImageData(w,h)
+ face.cache={edge,distance,w,h,ctx,im,em,dpr}
+}
+function paint(){
+ const a=Number(sun.value)*Math.PI/180,ax=Math.cos(a),ay=-.55-.4*Math.sin(a),pigment=Number(pig.value)*.01
+ faces.forEach(({cache},i)=>{
+  if(!cache)return
+  let {edge,distance,w,h,ctx,im,em,dpr}=cache
+  const buf=im.data,bevel=Math.max(1.05,em*.018),red=i?[137,167,159]:[186,174,158]
+  for(let j=0;j<w*h;j++){
+   const d=distance[j],cov=clamp(edge[j]+.5),mix=cov*pigment
+   const light=(distance[j+1]-distance[j-1])*ax+(distance[j+w]-distance[j-w])*ay
+   const chisel=(light||0)*32*clamp(1-Math.abs(d-.22*bevel)/bevel)
+   let z=Math.imul(j,19731337);z=Math.imul(z^(z>>>13),1597334677)
+   const grain=(z>>>24)/255-.5
+   const t=chisel-21*cov+grain*6-ax*9*((j%w)/w-.5)-3*(j/(w*h)-.5)
+   buf[4*j]=229+t-red[0]*mix;buf[4*j+1]=217+t-red[1]*mix;buf[4*j+2]=198+t-red[2]*mix;buf[4*j+3]=255
+  }
+  ctx.putImageData(im,0,0)
+ })
+}
+function view(){
+ const s=input.value.normalize('NFC')
+ all('section span').forEach(node=>{node.textContent=s;node.hidden=false})
+ all('canvas').forEach(c=>c.style.visibility='hidden')
+ if(faces.length!==2)return
+ try{
+  const runs=faces.map(f=>f.layout(s))
+  const c=q('canvas'),em=Math.min(c.clientHeight*.695,c.clientWidth*.9/(.15+Math.max(...runs.map(r=>r.advance + .07))))*Math.min(2,window.devicePixelRatio||1)
+  runs.forEach((r,i)=>raster(faces[i],i,r,em));paint()
+  all('section span').forEach(node=>node.hidden=true)
+  all('canvas').forEach(c=>c.style.visibility='visible')
+  statusLine.textContent='Move the light across each inscription. Lower the pigment to see just the cut. The samples below use the web fonts.'
+ }catch(e){statusLine.textContent=e.message+'. Showing browser text with fallback.'}
+}
+function refresh(){cancelAnimationFrame(refresh.id);refresh.id=requestAnimationFrame(view)}
+input.oninput=refresh;sun.oninput=pig.oninput=()=>paint()
+q('#reset').onclick=()=>{input.value='The Hours We Keep';sun.value=32;pig.value=84;view()}
+window.onresize=refresh;view()
+;(async()=>{
+ for(const [f,encoded] of data){
+  const stream=new Blob([Uint8Array.from(atob(encoded),c=>c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))
+  const bytes=new Uint8Array(await new Response(stream).arrayBuffer())
+  faces.push({w:f.atlas.width,h:f.atlas.height,layout:makeLayout(f),bytes})
+ }
+ view()
+})().catch(()=>{statusLine.textContent='Web font preview. For lighting controls open this file in a current browser.'})
+</script></html>

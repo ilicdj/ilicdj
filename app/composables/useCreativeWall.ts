@@ -1,6 +1,6 @@
 import type { ShallowRef } from 'vue'
 import type { WallEngine } from '~/wall/engine'
-import type { ScrollState } from '~/wall/wall.types'
+import type { ScrollState, WallLayout } from '~/wall/wall.types'
 import { addTick } from '~/utils/ticker'
 
 export type WallStatus = 'loading' | 'ready' | 'unavailable'
@@ -16,11 +16,17 @@ export function useCreativeWall(canvas: Readonly<ShallowRef<HTMLCanvasElement | 
   const { $lenis } = useNuxtApp()
   const status = ref<WallStatus>('loading')
   const progress = ref(0)
-  const pageHeight = ref<number>()
+  const layout = shallowRef<WallLayout>()
+  /** The running wall, once it can be seen. */
+  const shown = shallowRef<WallEngine>()
 
   let engine: WallEngine | undefined
   const abort = new AbortController()
   const cleanup: (() => void)[] = []
+
+  let dark = false
+  /** The page reads this attribute in main.css and turns its text light. Not before the wall is there: until then the page is bright. */
+  const showNight = () => { document.documentElement.toggleAttribute('data-night', dark && status.value === 'ready') }
 
   onMounted(async () => {
     const query = new URLSearchParams(location.search)
@@ -28,26 +34,33 @@ export function useCreativeWall(canvas: Readonly<ShallowRef<HTMLCanvasElement | 
     try {
       const { WallEngine } = await import('~/wall/engine')
       if (abort.signal.aborted || !canvas.value) return
+      const asked = import.meta.dev ? query.get('quality') : null
       engine = await WallEngine.create({
         canvas: canvas.value,
         scroll,
         reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
         forceWebGL: import.meta.dev && query.get('renderer') === 'webgl',
+        quality: asked === 'light' || asked === 'high' ? asked : undefined,
         signal: abort.signal,
-        onProgress: (share) => { progress.value = share },
-        onLayout: async (height, scrollTo) => {
-          const moved = pageHeight.value !== undefined && height !== pageHeight.value
-          pageHeight.value = height
+        // In whole percent, or every packet that arrives would render the component again.
+        onProgress: (share) => { progress.value = Math.floor(share * 100) / 100 },
+        onLayout: async (next) => {
+          const moved = layout.value !== undefined && next.pageHeight !== layout.value.pageHeight
+          layout.value = next
           if (!moved) return
           await nextTick()
           $lenis.resize()
-          $lenis.scrollTo(scrollTo, { immediate: true, force: true })
+          $lenis.scrollTo(next.scrollY, { immediate: true, force: true })
+        },
+        onDark: (next) => {
+          dark = next
+          showNight()
         },
       })
     }
     catch (error) {
       if (abort.signal.aborted) return
-      console.error('The creative wall could not start, showing the still image instead.', error)
+      console.error('The Living Fresco could not start, showing the still image instead.', error)
       status.value = 'unavailable'
       return
     }
@@ -70,7 +83,8 @@ export function useCreativeWall(canvas: Readonly<ShallowRef<HTMLCanvasElement | 
     if (import.meta.dev) await enableDebugging(running, query.get('debug') === 'true')
     if (abort.signal.aborted) return
     status.value = 'ready'
-    running.start()
+    showNight()
+    shown.value = markRaw(running)
   })
 
   async function enableDebugging(running: WallEngine, open: boolean) {
@@ -88,16 +102,20 @@ export function useCreativeWall(canvas: Readonly<ShallowRef<HTMLCanvasElement | 
     const onKey = (e: KeyboardEvent) => { if (e.shiftKey && e.code === 'KeyD') void toggle() }
     addEventListener('keydown', onKey)
     cleanup.push(() => removeEventListener('keydown', onKey), () => close?.())
-    ;(window as unknown as { __wall?: WallEngine }).__wall = running
+    // For the console and for tests: the engine, and every number that can be tuned.
+    const [materials, day, plaster, pigment, lettering, lamp] = await Promise.all([import('~/wall/materials'), import('~/wall/day'), import('~/wall/plaster'), import('~/wall/pigment'), import('~/wall/lettering'), import('~/wall/lamp')])
+    Object.assign(window, { __wall: running, __fresco: { ...materials, ...day, ...plaster, ...pigment, ...lettering, ...lamp } })
     if (open) await toggle()
   }
 
   onBeforeUnmount(() => {
     abort.abort()
     cleanup.forEach(stop => stop())
+    document.documentElement.removeAttribute('data-night')
+    shown.value = undefined
     engine?.dispose()
     engine = undefined
   })
 
-  return { status, progress, pageHeight }
+  return { status, progress, layout, engine: shown }
 }

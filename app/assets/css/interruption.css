@@ -1,0 +1,182 @@
+/*
+ * A missing page, an error, no connection: a few words on bare plaster beside one carved detail.
+ * Used by app/error.vue and written into the offline document by modules/offline, so it is plain CSS without imports or url().
+ * Nothing in here moves.
+ */
+
+/* The colours of the bare wall in both stills, see sculpt/stills/scripts/web.mjs. */
+:root:has(.pause) {
+  --plaster: #d7cec4;
+}
+
+:root:has(.pause--lamp) {
+  --plaster: #cecbc5;
+}
+
+.pause {
+  position: relative;
+  isolation: isolate;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100svh;
+  padding: var(--page-margin);
+  /* The still may be wider than the screen. Its margins are empty plaster. */
+  overflow: hidden;
+}
+
+/* The same plaster in the same light as in the still, which fades away into it. */
+.pause::before {
+  content: '';
+  position: absolute;
+  z-index: -2;
+  inset: 0;
+  background: var(--plaster) var(--slab, none) center / cover;
+}
+
+.pause__name {
+  margin: 0;
+  font-family: var(--incisa);
+  font-size: 1.375rem;
+  line-height: 1;
+  letter-spacing: 0.045em;
+}
+
+/* Upright: the still above, the words below it, the link where the thumb is. */
+.pause__art {
+  z-index: -1;
+  align-self: center;
+  width: min(132vw, 70svh);
+  aspect-ratio: 1400 / 1056;
+  /* A background, because a picture that fails would leave the browser's own sign for that on the wall. */
+  background: var(--art, none) center / contain no-repeat;
+  margin: auto -25vw;
+}
+
+.pause--lamp .pause__art {
+  width: min(108vw, 50svh);
+  aspect-ratio: 960 / 931;
+}
+
+.pause__words {
+  max-width: 26rem;
+  /* Into the empty plaster at the foot of the still, or small phones would have to scroll for the link. */
+  margin-top: -1.5rem;
+  padding-bottom: clamp(0.5rem, 4svh, 2.5rem);
+}
+
+.pause__code,
+.pause__title,
+.pause__line {
+  margin: 0;
+  font-weight: 400;
+  font-synthesis: none;
+  text-wrap: balance;
+}
+
+.pause__code,
+.pause__title {
+  font-family: var(--incisa);
+}
+
+.pause__code {
+  font-size: clamp(4.25rem, 8.6vw, 8rem);
+  line-height: 0.95;
+  letter-spacing: 0.02em;
+}
+
+.pause__title {
+  font-size: clamp(2.125rem, 4.1vw, 3.5rem);
+  line-height: 1.1;
+  outline: none;
+}
+
+.pause__code + .pause__title {
+  margin-top: 0.4em;
+  font-size: clamp(1.75rem, 2.7vw, 2.375rem);
+}
+
+.pause__line {
+  margin-top: 0.6em;
+  font-family: var(--mano);
+  font-size: clamp(1.375rem, 1.2rem + 0.7vw, 1.75rem);
+  line-height: 1.3;
+  color: var(--pigment);
+}
+
+.pause__ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 2rem;
+  margin: 1.1rem 0 0;
+}
+
+.pause__way {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
+  min-height: 3rem;
+  font-size: 1.125rem;
+  color: var(--ink);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.pause__way span:first-child {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.35em;
+}
+
+.pause__way:hover span:first-child {
+  text-decoration-thickness: 2px;
+}
+
+.pause__way:focus-visible {
+  outline: 2px solid currentcolor;
+  outline-offset: 0.3em;
+}
+
+/* Keeps its line free, so that nothing jumps when it is filled. */
+.pause__note {
+  min-height: 1.5em;
+  margin: 0.4rem 0 0;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+/* On its side: the words a little left of the middle, the still to the right of them. */
+@media (min-width: 46rem) and (min-aspect-ratio: 1/1) {
+  .pause {
+    display: grid;
+    grid-template: auto 1fr / 45fr 55fr;
+  }
+
+  .pause__name {
+    grid-area: 1 / 1 / 2 / 3;
+  }
+
+  .pause__words {
+    grid-area: 1 / 1 / 3 / 2;
+    align-self: center;
+    justify-self: end;
+    box-sizing: border-box;
+    width: min(100%, 27rem);
+    margin: 0;
+    padding: 4rem 0 2rem;
+  }
+
+  .pause__art,
+  .pause--lamp .pause__art {
+    grid-area: 1 / 2 / 3 / 3;
+    align-self: center;
+    justify-self: center;
+    width: min(60vw, 118svh, 66rem);
+    margin: -10svh -12vw;
+  }
+
+  .pause--lamp .pause__art {
+    width: min(50vw, 92svh, 52rem);
+  }
+}

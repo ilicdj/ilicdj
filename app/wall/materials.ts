@@ -1,153 +1,257 @@
 import { Color, FrontSide, LinearSRGBColorSpace, MeshBasicNodeMaterial } from 'three/webgpu'
 import type { DataTexture, Texture } from 'three/webgpu'
-import { cameraPosition, dot, float, fract, max, mix, normalGeometry, normalize, positionGeometry, positionWorld, pow, sRGBTransferEOTF, sRGBTransferOETF, screenCoordinate, sin, smoothstep, texture, uniform, uv, varying, vec2, vec3 } from 'three/tsl'
-import { memoryRegions, wallConfig } from './wall.config'
-import { createDeformation, reliefHeight } from './deformation'
-import { bakedLight, lightingUniforms } from './lighting'
-import { pigment, regionById, regionFromMask } from './memory'
-import type { Region } from './memory'
-import type { SkinTextures } from './assets'
-import { plasterSkin, skinUniforms } from './skin'
-import type { InteractionTrail } from './trail'
+import { cameraPosition, dot, float, max, mix, modelWorldMatrix, normalGeometry, normalize, positionGeometry, positionWorld, pow, sRGBTransferEOTF, smoothstep, texture, uniform, uv, varying, vec2, vec3, vec4 } from 'three/tsl'
+import type { AttentionField } from './attention'
+import { lightUniforms, nightUniforms } from './day'
+import type { HeightField } from './height'
+import { besideLamp, lampSpill } from './lamp'
+import { cutInto, engrave, finish, inked } from './lettering'
+import type { Face, FontFaceTexture } from './lettering'
+// STARRY NIGHT, off for now
+// import { nightSurface, starSpill } from './night'
+// import type { NightTextures } from './night'
+import { ballCentre, coverage, pieceCentre, recall, regionById, regionFromMask, stain } from './pigment'
+import type { Region } from './pigment'
+import { plasterColor, plasterSurface, plasterUniforms } from './plaster'
+import type { PlasterTextures } from './plaster'
+import { sunShare } from './shadows'
+import type { ShadowField } from './shadows'
+import { pigmentRegions, wallConfig } from './wall.config'
+import { debugViews } from './wall.types'
+import type { DebugView } from './wall.types'
+import { shoulder, shoulderOfHue, toScreen } from './tsl'
 import type { FloatNode, Vec3Node } from './tsl'
 
-export type Surface = 'plaster' | 'accents' | 'glass' | 'tennis' | 'night'
-
-export interface AtlasTextures { a: Texture, b: Texture }
+export type Surface = 'plaster' | 'accents' | 'glass' | 'tennis' // STARRY NIGHT, off for now: | 'night'
 
 export const surfaceUniforms = {
-  plaster: uniform(new Color(wallConfig.plaster)),
-  shadowTint: uniform(new Color(wallConfig.lighting.shadowTint)),
-  mottling: uniform(wallConfig.lighting.mottling),
-  gloss: uniform(wallConfig.lighting.gloss),
-  glassEdge: uniform(wallConfig.lighting.glassEdge),
-  glassClarity: uniform(wallConfig.lighting.glassClarity),
   /** Development only, see debug.ts. */
   view: uniform(0),
+  /** 1 = lit by the bare mesh, without any map. */
+  bare: uniform(0),
 }
-
-/** The part of the wall the painted night covers, see footer2.py and layout3.py: 39.6 × 10 at a scale of 30 / 39.6. */
-const NIGHT = { top: -130 + 5 * 30 / 39.6, bottom: -130 - 5 * 30 / 39.6, halfWidth: 15 } as const
-
-/** Direction towards the baked sun: from the upper left, in front of the wall. */
-const SUN = [-1, 0.7, 1] as const
 
 interface Options {
   surface: Surface
-  light: AtlasTextures
-  /** Whether the edges of this sculpture run out into the wall, see bakedLight. */
-  thin: boolean
-  trail: InteractionTrail
-  noise: DataTexture
+  /** Which front views of the sculpture this mesh lies on. */
+  forms: number[]
+  // STARRY NIGHT, off for now
+  // /** Whether light from the painted night reaches it. */
+  // nearStars: boolean
+  /** Whether light from the lamp reaches it. Only bare wall and the words on it: guitar and tennis balls keep their own light. */
+  nearLamp?: boolean
+  plaster: PlasterTextures
+  /** Colours of logos and plants, seen from the front. Alpha = how much pigment is there. */
+  wash: Texture
+  // STARRY NIGHT, off for now
+  // night: NightTextures
   tennisMask: Texture
-  skin: SkinTextures
-  night: Texture
+  attention: AttentionField
+  shadows: ShadowField
+  heights: HeightField
+  noise: DataTexture
+  /** Set for words on the wall: the same plaster under the same light, with letters cut into it. */
+  letters?: { face: Face, font: FontFaceTexture }
 }
 
-export function createWallMaterial({ surface, light, thin, trail, noise, tennisMask, skin, night }: Options) {
+/**
+ * Sunlight on a surface, where 1 is what the bare flat wall receives.
+ *
+ * Under a raking sun a slope that faces it gets three or four times the light of the flat wall. Plaster scatters part of
+ * that inside itself, and an eye adapts to it; `restraint` holds the brightest slopes back without touching the rest.
+ */
+function sunlight(normal: Vec3Node, sun: Vec3Node) {
+  const { wrap, reference, restraint } = lightUniforms
+  const facing = dot(normal, sun)
+  const soft = facing.mul(facing).add(wrap.mul(wrap)).sqrt().add(facing).mul(0.5)
+  const gain = soft.div(reference).toVar()
+  return gain.div(max(gain.sub(1), 0).mul(restraint).add(1))
+}
+
+/** Even light of the room: more of it from the side of the window, a little from the floor. */
+function roomLight(normal: Vec3Node, sky: FloatNode, sun: Vec3Node) {
+  const { side, bounce } = lightUniforms
+  const window = normalize(vec3(sun.xy, 0.9))
+  const open = pow(sky.max(0.02), plasterUniforms.occlusion)
+  const lean = dot(normal, window).sub(window.z).mul(side).add(1)
+  return lightUniforms.sky.mul(open).mul(lean).add(lightUniforms.sun.mul(open).mul(bounce).mul(normal.y.negate().mul(0.8).add(1)))
+}
+
+export function createWallMaterial(o: Options) {
+  const { surface } = o
   const material = new MeshBasicNodeMaterial({ side: FrontSide })
-  material.name = `wall ${surface}`
-  // Colours come from the tables in memory.ts, not from the vertex colours in the file.
+  material.name = `fresco ${surface}`
+  // Colours come from our own tables, not from the vertex colours in the file. The geometry is drawn exactly as sculpted.
   material.vertexColors = false
 
-  const shape = createDeformation(trail)
-  material.positionNode = shape.position
+  const wall = varying(modelWorldMatrix.mul(vec4(positionGeometry, 1)).xy).toVar()
+  const sun = normalize(lightUniforms.direction).toVar()
+  const mesh = normalize(varying(normalGeometry)).toVar()
+  // The eye looks a little behind raised forms, where the front views and the shadow field show the form itself.
+  const over = surface === 'accents' || surface === 'glass' || o.letters ? float(0) : o.heights.cover(wall, positionWorld.z)
+  const under = (o.nearLamp && !o.letters ? over.mul(besideLamp(wall)) : over).toVar()
+  const s = plasterSurface(o.plaster, surface, o.forms, wall, under, o.noise)
+  if (import.meta.dev) s.normal = mix(s.normal, mesh, surfaceUniforms.bare).toVar()
 
-  const memory = trail.sample(shape.wall).toVar()
-  const h = reliefHeight(memory.r, shape.wall).toVar()
-  // The sweeps around the tennis balls are the shallowest forms on the wall and need the widest rim.
-  const rim = thin ? smoothstep(0.006, surface === 'tennis' ? 0.16 : 0.05, varying(positionGeometry.z)).oneMinus() : float(0)
-  const sunlit = bakedLight(light.a, light.b, h, rim)
-  // The bake has a dark hairline along the upper edge of the night, where its panel meets the wall. The
-  // surface is flat there, so the light of a flat wall takes over for the last few pixels.
-  const baked = (surface === 'night' ? mix(sunlit, float(1), smoothstep(NIGHT.top - 0.14, NIGHT.top - 0.04, shape.wall.y)) : sunlit).toVar()
+  const cut = o.letters && engrave(o.letters.face, o.letters.font)
+  if (cut) cutInto(s, cut)
 
-  // Bare plaster: one colour, with two sizes of very faint clouds so that it never looks printed.
-  const clouds = texture(noise, shape.wall.div(46)).b.sub(0.5).mul(1.4).add(texture(noise, shape.wall.div(17)).a.sub(0.5).mul(0.8))
-  const plaster = surfaceUniforms.plaster.mul(clouds.mul(surfaceUniforms.mottling).add(1))
-
-  // Small coloured pieces and the balls are asked as a whole, the glass point by point.
-  const place = surface === 'accents' ? shape.piece() : surface === 'tennis' ? shape.ball().toVar() : shape.wall
-  const remembered = place === shape.wall ? memory : trail.sample(place).toVar()
-
-  /** Lays one region's pigment over a colour, and collects the highlight that comes with it. */
-  let gloss: FloatNode = float(0)
-  const paint = (under: Vec3Node, region: Region, mask: FloatNode | number = 1) => {
-    const amount = pigment(region, remembered, place, noise).mul(mask).toVar()
-    const smoothness = region.settings.w.oneMinus()
-    const toEye = normalize(cameraPosition.sub(positionWorld))
-    const half = normalize(toEye.add(normalize(vec3(...SUN))))
-    const shine = pow(max(dot(normalize(shape.normal), half), 0), mix(float(6), float(90), smoothness.mul(smoothness)))
-    gloss = gloss.add(shine.mul(smoothness.mul(smoothness)).mul(amount))
-    return mix(under, region.color, amount)
-  }
-
-  let base: Vec3Node = plaster
-  if (surface === 'accents') base = paint(plaster, regionFromMask())
+  // Colour
+  const field = o.attention.sample(wall).toVar()
+  const bare = plasterColor(s).toVar()
+  let base: Vec3Node = bare
+  // Worn crests are a little smoother than dusty hollows.
+  let roughness: FloatNode = plasterUniforms.roughness.sub(s.relief.mul(0.07)).clamp(0.2, 1)
+  let covered: FloatNode = float(0)
+  /** Light that belongs to the painting itself: falling on it, and given off by it. */
+  let own: Vec3Node = vec3(0)
+  const glow: Vec3Node = vec3(0) // STARRY NIGHT, off for now: let
   /** Share of the light that goes through the surface, so that its own shading fades. Only glass. */
   let clear: FloatNode = float(0)
-  if (surface === 'glass') {
-    const region = regionById(memoryRegions.glass.id)
-    const amount = pigment(region, remembered, place, noise).toVar()
-    // Second uv set: height on the glass from 0 to 1, and 1 on its outer side, 0 inside.
-    const spot = uv(1)
-    const outer = spot.y
-    // Clear glass shows itself where one looks along it: at the contours, the rim and the heavy base.
-    // The glasses are sculpted at 46 % of their depth. Undone here, or their sides would seem to face the viewer.
-    const facing = normalize(varying(normalGeometry).mul(vec3(1, 1, 0.46))).toVar()
-    const along = smoothstep(0.25, 0.95, facing.z.abs().oneMinus())
-    // Two soft upright reflections, a window on the left and its faint echo on the right.
-    const streak = (at: number, width: number) => smoothstep(width, 0, facing.x.sub(at).abs())
-    const shine = streak(-0.5, 0.16).mul(0.2).add(streak(0.62, 0.1).mul(0.09)).mul(outer).mul(smoothstep(0.14, 0.2, spot.x))
-    const floor = smoothstep(0.018, 0, spot.x.sub(0.132).abs()).mul(outer)
-    const base_ = smoothstep(0.132, 0.10, spot.x).mul(outer).mul(0.3)
-    const lip = smoothstep(0.975, 0.995, spot.x)
-    const dark = max(along.mul(outer.mul(0.5).add(0.5)), max(floor.mul(0.7), base_)).mul(lip.oneMinus()).mul(surfaceUniforms.glassEdge)
-    const glass = region.color.mul(dark.oneMinus()).add(lip.mul(0.22)).add(shine)
-    base = mix(paint(plaster, region), glass, amount)
-    clear = amount.mul(surfaceUniforms.glassClarity)
+
+  const lay = (region: Region, memory: FloatNode, colour: Vec3Node = region.color, density: FloatNode | number = 1) => {
+    const amount = coverage(memory, region, s, density).toVar()
+    base = stain(base, colour, amount, s)
+    roughness = mix(roughness, region.settings.z, amount)
+    covered = max(covered, amount)
+    return amount
+  }
+
+  if (cut) base = inked(bare, s, cut)
+  else if (surface === 'plaster') {
+    const { width, height } = wallConfig.frame
+    const wash = texture(o.wash, vec2(wall.x.add(width / 2).div(width), wall.y.negate().div(height))).toVar()
+    const { aged } = wallConfig.pigment
+    const fresh = sRGBTransferEOTF(wash.rgb).toVar()
+    const old = mix(vec3(dot(fresh, vec3(0.2126, 0.7152, 0.0722))), fresh, aged.saturation).mul(aged.brightness)
+    // Pigment was laid on the forms, not on the wall behind them.
+    const region = regionById(pigmentRegions.wash.id)
+    lay(region, recall(field, region), old, wash.a.mul(under.oneMinus()))
+  }
+  // STARRY NIGHT, off for now
+  // // Only the foot of the wall is near enough to the stars.
+  // if (surface === 'plaster' && o.nearStars) own = starSpill(wall, s.normal).mul(s.sky)
+  const lamp = o.nearLamp && lampSpill(wall, s.normal, s.relief)
+  if (lamp) own = own.add(lamp.light)
+  if (surface === 'accents') {
+    const region = regionFromMask()
+    lay(region, recall(o.attention.sample(pieceCentre()), region))
   }
   if (surface === 'tennis') {
-    const mask = texture(tennisMask, uv(1)).rg.toVar()
-    base = paint(paint(plaster, regionById(memoryRegions.felt.id), mask.r), regionById(memoryRegions.seam.id), mask.g)
+    const mask = texture(o.tennisMask, uv(1)).rg.toVar()
+    const ball = o.attention.sample(ballCentre(wall)).toVar()
+    // Mostly the ball as a whole, a little the place itself.
+    const near = mix(ball, field, 0.35)
+    const [felt, seam] = [regionById(pigmentRegions.felt.id), regionById(pigmentRegions.seam.id)]
+    lay(felt, recall(near, felt), felt.color, mask.r)
+    lay(seam, recall(near, seam), seam.color, mask.g)
+  }
+  if (surface === 'glass') {
+    const { tone, lip: onLip, glint: onBreak } = wallConfig.glass
+    const region = regionById(pigmentRegions.glass.id)
+    const amount = coverage(recall(field, region), region, { ...s, relief: float(0), clouds: float(0.5) }).toVar()
+    // Second uv set: height on the glass from 0 to 1, and 1 on its outer side, 0 inside. Broken edges have 1.25 added to the
+    // height, see FRESH in sculpt/v15/scripts/glass15.py.
+    const mask = uv(1)
+    const broken = smoothstep(1.1, 1.2, mask.x).toVar()
+    const spot = vec2(mask.x.sub(broken.mul(1.25)), mask.y).toVar()
+    const outer = spot.y
+    // Clear glass shows itself where one looks along it: at the contours, the rim and the heavy base.
+    // The pieces are pressed to 40 % of their depth. Undone here, or their sides would seem to face the viewer.
+    const facing = normalize(mesh.mul(vec3(1, 1, 0.4))).toVar()
+    const along = smoothstep(0.25, 0.95, facing.z.abs().oneMinus())
+    // The window mirrored in the glass: a soft upright streak that wanders with the sun, and its echo on the other side.
+    const streak = (at: FloatNode, width: number) => smoothstep(width, 0, facing.x.sub(at).abs())
+    const mirrored = sun.x.mul(0.62)
+    const shine = streak(mirrored, 0.17).mul(0.24).add(streak(mirrored.negate(), 0.1).mul(0.09)).mul(outer).mul(smoothstep(0.14, 0.2, spot.x)).mul(broken.oneMinus())
+    const lip = smoothstep(0.975, 0.995, spot.x)
+    // The heavy foot is nine times as thick as the wall. Looking into it, light has a long way to go: deepest where it broke.
+    const thick = smoothstep(0.16, 0.115, spot.x)
+    const deep = thick.mul(mix(outer.mul(0.55).add(0.12), float(1), broken)).toVar()
+    // A fresh break is a row of tiny mirrors. Only where it faces the sun does it light up, and the thin wall more than the foot.
+    const glint = broken.mul(smoothstep(0.15, 0.8, dot(facing, sun))).mul(thick.mul(0.7).oneMinus()).toVar()
+    const dark = max(along.mul(outer.mul(0.5).add(0.5)).mul(broken.oneMinus()), deep.mul(0.6)).mul(lip.oneMinus()).mul(0.62)
+    // What one sees through clear glass is the plaster behind it, a shade cooler and darker.
+    const glass = bare.mul(region.color.mul(1.5)).mul(dark.oneMinus()).add(vec3(lip.mul(0.2).add(shine).add(glint.mul(onBreak))))
+    // At rest it is pale like the plaster. Foot, lip and breaks alone say what it is made of.
+    const pale = bare.mul(mix(vec3(1), vec3(...tone), deep)).mul(shine.mul(0.35).add(lip.mul(onLip)).add(glint.mul(onBreak)).add(1))
+    base = mix(pale, glass, amount)
+    clear = amount.mul(0.7)
+    roughness = mix(float(0.42), region.settings.z, amount)
+    covered = amount
+  }
+  // STARRY NIGHT, off for now
+  // if (surface === 'night') {
+  //   const night = nightSurface(o.night, wall, s, bare, field)
+  //   base = night.base
+  //   own = night.light
+  //   glow = night.glow
+  // }
+
+  // Light. On a steep flank the shadow is looked up beside the form, not on top of it.
+  const shade = o.shadows.sample(wall.add(mesh.xy.mul(0.05))).toVar()
+  let open: FloatNode = sunShare(shade)
+  if (surface !== 'accents' && surface !== 'glass' && !cut) {
+    // Underneath an overhang the light comes in from the side: it is as bright there as a little further towards the sun,
+    // unless the form reaches that far as well.
+    const outside = wall.add(normalize(sun.xy).mul(0.34)).toVar()
+    const shut = o.heights.cover(outside, positionWorld.z)
+    open = mix(open, sunShare(o.shadows.sample(outside)).mul(mix(1, 0.1, shut)), under)
+  }
+  open = open.toVar()
+  // Pores and grooves too fine for the shadow field lose the sun as well.
+  const sheltered = mix(1, smoothstep(0.05, 0.85, s.sky), 0.55)
+  const direct = sunlight(s.normal, sun).mul(open).mul(sheltered).mul(shade.y).toVar()
+  const room = roomLight(s.normal, s.sky, sun)
+  const light = lightUniforms.sun.mul(direct).add(room).toVar()
+  const through = lightUniforms.sun.mul(open.mul(0.55).add(0.45)).add(lightUniforms.sky)
+  const received = mix(light, through, clear).add(own)
+
+  // Lime has hardly any shine, only a breath of it where one looks along the light. Glass has more.
+  const toEye = normalize(cameraPosition.sub(positionWorld))
+  const half = normalize(toEye.add(sun))
+  const smooth = roughness.oneMinus()
+  const tight = mix(float(5), float(110), smooth.mul(smooth))
+  const sheen = pow(max(dot(s.normal, half), 0), tight).mul(mix(lightUniforms.sheen, nightUniforms.gloss, smooth.mul(smooth))).mul(open)
+    // Ink in a cut is dull through and through.
+    .mul(cut ? cut.ink.mul(0.9).oneMinus() : 1)
+
+  const seen = base.mul(received).add(lightUniforms.sun.mul(sheen)).add(glow).toVar()
+  // Beside the lamp the eye has settled on its colour, and the day looks a shade less blue there.
+  let color: Vec3Node = lamp ? mix(shoulder(seen), shoulderOfHue(seen).mul(vec3(1, 0.96, 0.76)), lamp.warmth) : shoulder(seen)
+
+  if (cut) {
+    // The words lie in the plane of the wall and belong to it: drawn after it, without a depth of their own to fight over.
+    const { colour, cover } = finish(color, s, cut, o.letters!.face, wall.y)
+    color = colour
+    material.opacityNode = cover
+    material.transparent = true
+    material.depthTest = material.depthWrite = false
   }
 
-  if (surface === 'night') {
-    // Every sculpted stroke has its own paint, photographed from the front like everything else.
-    const { bottom, top, halfWidth } = NIGHT
-    const paint_ = texture(night, vec2(shape.wall.x.add(halfWidth).div(halfWidth * 2), float(top).sub(shape.wall.y).div(top - bottom))).toVar()
-    const amount = pigment(regionById(memoryRegions.night.id), remembered, place, noise).mul(paint_.a)
-    base = mix(plaster, sRGBTransferEOTF(paint_.rgb), amount)
+  if (import.meta.dev && !cut) {
+    // Not select(): it branches, and what is first worked out inside one branch is missing in the other.
+    const show = (name: DebugView, value: Vec3Node) => { color = mix(color, value, surfaceUniforms.view.equal(debugViews.indexOf(name)).toFloat()) }
+    show('raw geometry', vec3(max(dot(mesh, normalize(vec3(-0.6, 0.45, 0.65))), 0).mul(0.8).add(0.08)))
+    show('surface normals', s.normal.mul(0.5).add(0.5))
+    show('occlusion', vec3(s.sky.mul(s.sky)))
+    show('directional shadows', vec3(open))
+    show('leaves and window', vec3(shade.y.sub(0.8).mul(5)))
+    show('light only', shoulder(light.mul(0.55)))
+    const washed = texture(o.wash, vec2(wall.x.add(15).div(30), wall.y.negate().div(wallConfig.frame.height)))
+    show('material masks', surface === 'accents' ? regionFromMask().color : surface === 'glass' ? vec3(0.3, 0.3, 0.6) : surface === 'tennis' ? vec3(texture(o.tennisMask, uv(1)).rg, 0) /* STARRY NIGHT, off for now: : surface === 'night' ? vec3(texture(o.night.strokes, vec2(wall.x.add(15).div(30), wall.y.negate().sub(wallConfig.frame.night.top).div(wallConfig.frame.night.height))).rgb) */ : mix(vec3(0.02), sRGBTransferEOTF(washed.rgb), washed.a))
+    show('pigment field', field.rgb)
+    show('trowel layer', vec3(texture(o.plaster.trowel, vec2(wall.x.add(15).div(30), wall.y.negate().div(wallConfig.frame.trowelHeight))).rgb))
+    show('grain layer', vec3(texture(o.plaster.grain, wall.mul(vec2(1, -1)).div(wallConfig.frame.grainSize)).rgb))
+    show('height field', vec3(o.heights.at(wall).xy.div(wallConfig.shadows.tallest), 0))
   }
 
-  // Pigment and plaster receive the same baked light. Shadows are a touch cooler than the wall.
-  const worked = plasterSkin(skin, shape.wall, h, baked, varying(positionGeometry.z), surface, noise)
-  const lit = mix(baked.mul(worked), float(1), clear).toVar()
-  const tint = mix(surfaceUniforms.shadowTint, vec3(1), lit.clamp(0, 1))
-  let color: Vec3Node = base.mul(lit).mul(tint).add(gloss.mul(surfaceUniforms.gloss).mul(lit)).clamp(0, 1)
-
-  if (import.meta.dev) {
-    const view = surfaceUniforms.view
-    const show = (index: number, value: Vec3Node) => { color = mix(color, value, view.equal(index).toFloat()) }
-    show(1, vec3(memory.r))
-    show(2, vec3(memory.g, memory.b, 0))
-    show(3, memory.rgb)
-    show(4, vec3(baked.mul(0.55)))
-    show(5, surface === 'accents' ? regionFromMask().color : surface === 'glass' ? vec3(0.3, 0.3, 0.6) : surface === 'tennis' ? vec3(texture(tennisMask, uv(1)).rg, 0) : vec3(0.02))
-    for (let i = 0; i < 6; i++) show(6 + i, vec3(bakedLight(light.a, light.b, float(i / 5)).mul(0.55)))
-  }
-
-  // The renderer writes our values untouched (see renderer.ts), so the step to sRGB happens here,
-  // with a trace of noise against banding in the long, soft gradients.
-  const dither = fract(sin(dot(screenCoordinate.xy, vec2(12.9898, 78.233))).mul(43758.5453)).sub(0.5).div(255)
-  material.colorNode = sRGBTransferOETF(color).add(dither)
+  material.colorNode = toScreen(color)
   return material
 }
 
 /** The plaster colour as raw sRGB values, for the clear colour behind the wall. */
 export function clearColor() {
-  const c = new Color(wallConfig.plaster).convertLinearToSRGB()
+  const c = new Color(wallConfig.plaster.color).convertLinearToSRGB()
   return new Color().setRGB(c.r, c.g, c.b, LinearSRGBColorSpace)
 }
-
-export { lightingUniforms, skinUniforms }

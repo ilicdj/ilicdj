@@ -9,6 +9,8 @@ import { wallConfig } from '~/wall/wall.config'
  * reduced motion get plain scrolling.
  */
 export default defineNuxtPlugin((nuxtApp) => {
+  // Whoever arrives at an error page leaves it by loading the wall anew, see error.vue. Nothing there asks for $lenis.
+  if (nuxtApp.payload.error) return { provide: { lenis: undefined as unknown as Lenis } }
   const { lerp, wheelMultiplier, touchMultiplier } = wallConfig.scroll
   const lenis = new Lenis({
     autoRaf: false,

@@ -1,95 +1,166 @@
-import type { MemoryRegion, RegionName } from './wall.types'
+import type { DayKey, Motif, PigmentRegion, RegionName } from './wall.types'
 
 /**
- * Every artistic decision of the wall in one place.
+ * Every artistic decision of The Living Fresco in one place.
  * Lengths are wall units: the wall is 30 units wide, a composition about 15 to 20.
- * Times are seconds. `rise`: until 90 % is reached. `fall` and `fade…`: until less than 5 % is left.
+ * Angles are degrees. Times are seconds, until about 95 % of a change is done.
  */
 export const wallConfig = {
   assets: {
     path: '/wall/',
     model: { high: 'creative-wall.glb', light: 'creative-wall-light.glb' },
-    /** Must match the atlas names in the shader guide. */
-    atlases: ['tech_and_interests_a', 'tech_and_interests_b', 'tech_and_interests_c', 'tech_and_interests_d', 'starry_night', 'bare_wall', 'coloured_parts'],
-    tennisMask: 'tennis_masks.avif',
-    /** Marks of the trowel over the whole wall, and a small tile of sand, pits and scratches. */
-    strokes: 'plaster_strokes.avif',
-    grain: 'plaster_grain.avif',
-    /** Front view of the painted night: colour, and in alpha how much paint is there. */
-    night: 'starry_night_colour.avif',
+    /** Front views of the sculpture, made by sculpt/fresco/scripts. The light versions end in @half. */
+    form: ['fresco_form_1', 'fresco_form_2' /* STARRY NIGHT, off for now: , 'fresco_form_night' */],
+    trowel: 'fresco_trowel',
+    grain: 'fresco_grain',
+    accents: 'fresco_accents',
+    pigment: 'fresco_pigment',
+    // STARRY NIGHT, off for now
+    // nightStrokes: 'fresco_night_strokes',
+    // nightColour: 'starry_night_colour',
+    tennisMask: 'tennis_masks',
     still: 'still.webp',
+    /** What has to be downloaded, in kB and rounded down. Only paces the loader, so it need not be exact. Files not listed are small. */
+    sizes: {
+      high: { 'creative-wall.glb': 4000, 'fresco_form_1': 1600, 'fresco_form_2': 760, 'fresco_form_night': 920, 'fresco_trowel': 1230, 'fresco_grain': 800, 'fresco_night_strokes': 430, 'starry_night_colour': 400 },
+      light: { 'creative-wall-light.glb': 2700, 'fresco_form_1': 580, 'fresco_form_2': 290, 'fresco_form_night': 330, 'fresco_trowel': 210, 'fresco_grain': 800, 'fresco_night_strokes': 150, 'starry_night_colour': 400 },
+    },
     /** Step of the common grid the wall panels were exported on, see layout3.py. */
     lattice: 30 / 32767,
   },
 
-  /** Height of the wall in wall units, from its top edge to the foot of the night scene. */
-  height: 133.8,
+  /** Where the front views lie on the wall, measured downwards from its top edge. Must match craft.py. */
+  frame: {
+    width: 30,
+    height: 133.8,
+    /**
+     * Where the page stops. STARRY NIGHT, off for now: the wall ends with the plaster above the painting. With it: 133.79. A smaller number ends the page sooner.
+     * The same number stands in the style sheets of CreativeWall.vue and WallInscriptions.vue, and in still.mjs.
+     */
+    foot: 126.2,
+    forms: [{ top: 0, height: 69 }, { top: 69, height: 57.5 }, { top: 126, height: 749 / 96 }],
+    trowelHeight: 126.5,
+    grainSize: 8,
+    /** Two pictures in one texture: left, top, width and height on the wall, and the first row in pixels. */
+    accents: [{ x: -10.05, y: 103.1, w: 20.5, h: 7.7, row: 0 }, { x: 0.6, y: 26.4, w: 3.6, h: 4, row: 497 }],
+    accentsPixels: { width: 1312, height: 753, perUnit: 64 },
+    /** The painted night: upper edge and height. */
+    night: { top: 126.212, height: 7.576 },
+  },
 
-  /** Plaster colour of the resting wall. The CSS variable --plaster has to be the same colour. */
-  plaster: '#c6c5c2',
-
-  /** The worked surface of the plaster. 0 = off, 1 = as made. */
-  skin: {
-    /** Trowel marks on the wall, at rest and where the relief is raised. */
-    strokesRest: 0.36,
-    strokesRaised: 0.36,
+  plaster: {
+    /** Lime plaster under neutral light. The CSS variable --plaster is this colour in the morning. */
+    color: '#d8d1c7',
+    /** Trowel marks, scraping and broad swellings. */
+    trowel: 0.88,
     /** Share of the trowel marks that also runs over the sculptures. */
-    strokesOnMotifs: 0.12,
-    /** The same for sand and scratches. */
-    grainOnMotifs: 0.35,
-    /** Sand, pits and scratches. */
-    grain: 0.2,
-    /** Size of the grain tile in wall units, and of its second, coarser reading. */
-    grainSize: 9,
-    lumpSize: 15.5,
-    /** How much of the grain stays on the other surfaces once they are raised. */
-    on: { night: 0.4, accents: 0.3, tennis: 0.35, glass: 0 },
+    trowelOnMotifs: 0.1,
+    /** Sand, pores and scratches, and a second, coarser reading of the same tile. */
+    grain: 0.34,
+    coarse: 0.3,
+    /** Share of the grain that lies on the sculptures. */
+    grainOnMotifs: 0.42,
+    /** Strength of the sculpture's own fine relief: feathers, bark, veins, strokes. */
+    form: 1.12,
+    /** Multiplies the size of the grain tile. */
+    scale: 1,
+    roughness: 0.86,
+    /** Under a very low sun every mark of the trowel would shout. 0 = let it, 1 = keep them as calm as at noon. */
+    calm: 0.55,
+    /** How visibly worn places and hollows differ in tone. */
+    tone: 0.075,
+    /** How deep recesses get under the even light of the room. */
+    occlusion: 1.25,
   },
 
-  relief: {
-    /** Height that remains at rest. The lighting was baked for 0.03: change both or neither. */
-    rest: 0.03,
-    /** Multiplies the sculpted depth at full height. 1 = as modelled. */
-    depth: 1,
-    /** A breath of relief on the untouched wall, 0…1, so that it is quiet but not empty. */
-    ambient: 0.035,
-    /** Exponent on the way up. Above 1 the first touch is gentler. */
-    response: 1,
-    /** The night scene grows out of the plaster instead of starting at a line: upper edge, height of the transition, unevenness. */
-    night: { top: -126.1, fade: 3.8, uneven: 2 },
+  light: {
+    /** Lifts or lowers everything. */
+    exposure: 1.1,
+    sun: 1,
+    sky: 1,
+    /** −1 cooler … 1 warmer than the hour suggests. */
+    warmth: 0,
+    /** How much of the sun a cast shadow takes away. */
+    shadow: 0.9,
+    /** Multiplies the softness of the hour. */
+    softness: 1.35,
+    /** Slopes that face a raking sun receive several times the light of the flat wall. Higher = held back more. */
+    restraint: 0.36,
+    /** Softens the line where a form turns away from the sun. */
+    wrap: 0.1,
+    /** Even light comes more from the side of the window. */
+    side: 0.34,
+    /** Light the floor throws back from below. */
+    bounce: 0.055,
+    /** Broad sheen at grazing angles. */
+    sheen: 0.05,
   },
 
-  trail: {
-    /** Texels along the longer side of the visible wall. */
-    resolution: { high: 320, light: 192 },
-    /** Extra wall around the viewport that still remembers, as a share of the viewport. */
-    margin: 0.18,
-    radius: 3.7,
-    /** Radius on touch screens. A fingertip covers more wall than a pointer does. */
-    radiusTouch: 5.2,
-    /** Share of the radius that fades out. 1 = no solid core. */
-    softness: 0.78,
-    /** How far the edge wanders, as a share of the radius. */
-    organic: 0.42,
-    /** Size of that wandering in wall units. */
+  /** The visitor's hand on the sun. */
+  cursor: {
+    /** Degrees at the edges of the view. */
+    azimuth: 26,
+    elevation: 9,
+    /** Following the hand, and finding back to the hour once it has left. */
+    response: 0.24,
+    release: 2,
+    /** Share of a change in elevation that is evened out, so that the wall does not flicker in brightness. */
+    steady: 0.8,
+    /** Touch screens: a finger scrolls as well, so it moves the light less. */
+    touch: 0.6,
+  },
+
+  /** What is never seen: a window, a garden, weather. All shares of the direct light only. */
+  environment: {
+    leaves: 1,
+    window: 1,
+    clouds: 1,
+    /** Multiplies the speed of leaves, clouds and the idle sun. */
+    speed: 1,
+    /** Degrees the sun wanders by itself. */
+    idle: 2.4,
+    /** Distance of the leaves from the wall. The further, the more their shadow travels with the sun. */
+    distance: 2.6,
+  },
+
+  shadows: {
+    /** Texels per wall unit of the height field, of the shadow field, and steps towards the sun. */
+    height: { high: 36, light: 20 },
+    field: { high: 44, light: 22 },
+    steps: { high: 22, light: 12 },
+    /** The tallest form on the wall, and the longest shadow that is followed. */
+    tallest: 2.72,
+    reach: 10,
+    /** Glass lets most of the light through. */
+    glass: 0.42,
+  },
+
+  pigment: {
+    /** Time a place has to be looked at before anything happens. */
+    threshold: 0.04,
+    emerge: 0.25,
+    fade: 0.95,
+    /** The same for regions that linger. */
+    fadeSlow: 1.7,
+    radius: 3.5,
+    radiusTouch: 4.6,
+    /** Share of the radius that fades out, and how far the edge wanders. */
+    softness: 0.9,
+    organic: 0.5,
     organicScale: 5.5,
-  },
-
-  geometry: { rise: 0.115, fall: 0.8 },
-
-  memory: {
-    /** Relief needed before colour starts to gather, and where it is complete. */
-    from: 0.25,
-    to: 0.8,
-    /** How far colour stays behind the relief, on the way in and on the way out. */
-    fadeIn: 0.28,
-    fadeFast: 1.27,
-    fadeSlow: 1.55,
-    /** How unevenly the pigment returns, 0 = a flat fade. */
-    grain: 0.14,
-    grainScale: 1.1,
-    /** Coloured pieces up to this size, in wall units, regain their colour as a whole. */
-    wholePiece: 2.4,
+    /** Wall units per second at which a passing hand counts half. */
+    haste: 17,
+    /** 0 = an even wash, 1 = pigment gathers in hollows and tool marks first. */
+    irregularity: 0.78,
+    saturation: 1,
+    density: 1,
+    /** What a century does to the colours of logos and plants: share of their colour and of their brightness that is left. */
+    aged: { saturation: 0.82, brightness: 0.9 },
+    /** Coloured pieces up to this size regain their pigment as a whole. */
+    wholePiece: 1.3,
+    /** Texels along the longer side of the visible wall. */
+    resolution: { high: 256, light: 160 },
+    margin: 0.18,
     /**
      * The tennis balls are one mesh, so their outlines are listed here, front ball first: centre and
      * radius in wall units, measured from the middle of the scene. Same numbers as in play3.py × 1.04.
@@ -101,38 +172,103 @@ export const wallConfig = {
     ],
   },
 
-  lighting: {
-    /** 1 = as baked. Lower values lift the shadows, higher ones deepen them. */
-    contrast: 1.3,
-    intensity: 1,
-    /** Differences from flat light below this are smoothed away, see lighting.ts. */
-    calm: 0.014,
-    /** The darkest a line may be on the resting wall. 1 = no shadows at all. */
-    restShade: 0.87,
-    /** Tint of the shadows, multiplied in where light is missing. */
-    shadowTint: '#e9edf2',
-    /** Visible cloudiness of the plaster itself. */
-    mottling: 0.05,
-    /** Highlight on glass and lenses once their colour is back. */
+  /** Colour that wanders over the motifs in view by itself, see drift.ts. */
+  drift: {
+    /** How many motifs may show colour at the same time. 0 = only the hand brings colour. */
+    patches: 2,
+    /** Time a patch takes to cross its motif, coming and going included. */
+    seconds: 6.5,
+    /** Shortest time between two patches setting out, and how long a motif rests before its next turn. */
+    gap: 2.4,
+    rest: 9,
+    /** Radius of a patch in half sizes of its motif, and how far the colour comes at most, 1 = all of it. */
+    reach: 1.3,
+    strength: 0.62,
+    /** How fast the outline of the patches flows, in wall units per second. */
+    flow: 0.35,
+  },
+
+  /**
+   * The orange glass lamp between guitar and tennis balls, IKEA VARMBLIXT. Place and size are those of its mesh:
+   * change them in sculpt/v13/scripts/lamp13.py as well, and make the model again.
+   */
+  lamp: {
+    x: 0,
+    y: -91.4,
+    diameter: 4.4,
+    /** Distances (see DayKey.at) between which it is turned up: at its first glimpse, and shortly before it reaches the middle. */
+    warms: [84.2, 90.6],
+    /** Light from inside the glass, light on the plaster, and daylight mirrored in the glass. */
+    light: 0.62,
+    spill: 0.46,
+    mirror: 1,
+    /** How far its light goes on the plaster, in radii of the lamp from its middle. Half of it is gone long before. */
+    reach: 2.7,
+  },
+
+  /** The broken strawberry glass on the bench, while it has no colour. Its shape is made in sculpt/v15/scripts. */
+  glass: {
+    /** What is left of the light in the thickest part of its foot: red, green, blue. */
+    tone: [0.72, 0.755, 0.735],
+    /** Light on the old lip, and on fresh breaks that face the sun. */
+    lip: 0.24,
+    glint: 0.3,
+  },
+
+  /** Words cut into the wall. What they say and where they stand is in app/content/inscriptions.ts. */
+  lettering: {
+    /** Slope of the walls of a cut, 1 = 45 degrees, and their width in em. */
+    depth: 1.5,
+    bevel: 0.026,
+    /** Incisa is cut, Mano is written: its pen has hardly left a groove. */
+    share: { incisa: 1, mano: 0.34 },
+    /** Umber in the cuts, iron oxide from the pen. Dark enough to be read in any shadow of the day. */
+    colours: { incisa: '#1f1b17', mano: '#5f160a' },
+    ink: 0.97,
+    /** Thin pen strokes gain this share of a pixel on each side, or a coarse screen would wash them out. */
+    weight: { incisa: 0.06, mano: 0.27 },
+    /** After sunset the same letters are pale and give a little light of their own. */
+    pale: { incisa: '#fffcf4', mano: '#fff9ea' },
+    /**
+     * Brightness of the wall between which they change. Around this shade of grey neither dark nor pale letters are easy to
+     * read, so they must not linger: the ink has become almost black by then (`dusk`), the change runs through each row
+     * within a few pixels of scrolling, and pale letters shade the plaster right beside them (`halo`). As the night grows
+     * darker they need that less and less, until almost nothing of it is left at the second brightness of `calm`.
+     */
+    turn: [0.189, 0.183],
+    dusk: [0.4, 0.22],
+    halo: 0.5,
+    calm: [0.176, 0.15],
+  },
+
+  night: {
+    /** Page added below the wall, in view heights. The wall stands still there while night falls. */
+    dwell: 1.15,
+    /** Distances (see DayKey.at) between which the painting wakes: blue first, then the stars. */
+    blue: [126.5, 139],
+    stars: [131, 143.4],
+    /** Light the stars give to the strokes around them, and light that wanders along the strokes. */
+    starlight: 1,
+    drift: 1,
+    /** Light that climbs from the painting up the wall, and how far it reaches. */
+    spill: 0.17,
+    spillReach: 3.4,
+    /** Seconds for one wave to pass. */
+    period: 17,
+    /** Glass and lenses: their highlight. */
     gloss: 0.5,
-    /** Clear glass: how dark its contours get, and how much light passes through instead of being shaded. */
-    glassEdge: 0.62,
-    glassClarity: 0.7,
   },
 
   camera: {
     fov: 22,
-    /**
-     * Wall units across the viewport, by aspect ratio. In between, values are interpolated.
-     * The wall is 30 wide and always seen from its middle: scrolling never moves it sideways.
-     */
+    /** Wall units across the viewport, by aspect ratio. In between, values are interpolated. */
     framing: [
       { aspect: 0.45, width: 28 },
       { aspect: 1.8, width: 28.6 },
     ],
     /** Sideways drift of the eye with the pointer, in wall units. The wall plane itself stays put. */
-    parallax: 0.7,
-    parallaxEase: 0.9,
+    parallax: 0.32,
+    parallaxEase: 1.1,
   },
 
   scroll: {
@@ -142,32 +278,6 @@ export const wallConfig = {
     touchMultiplier: 1,
     /** Used for jumps to a section. */
     anchorDuration: 1.8,
-    /** Speed in viewport heights per second that counts as full velocity. */
-    fullVelocity: 2.5,
-    /** Extra radius at full velocity, as a share. */
-    velocityRadius: 0.12,
-    /** Stroke length added in the direction of travel at full velocity, in wall units. */
-    velocityStretch: 1.1,
-  },
-
-  /** Without a pointer (touch screens) the middle of the view wakes up as the page moves. */
-  auto: {
-    strength: 0.95,
-    /** Size of the waking area, as a share of the view. */
-    height: 0.3,
-    width: 0.62,
-    /** Seconds it stays after scrolling has stopped. */
-    linger: 0.35,
-    /** Where in the view it sits at the very top and at the foot of the page, 0 = upper edge. In between it is in the middle. */
-    atTop: 0.2,
-    atFoot: 0.84,
-  },
-
-  /** One stroke across the first composition after loading. Any input ends it. */
-  intro: {
-    delay: 0.5,
-    duration: 3.2,
-    path: [[-12.5, -8.6], [-8.5, -4.6], [-4.4, -7.8], [1.4, -9.6], [7.4, -5.6], [11.2, -3.2]] as [number, number][],
   },
 
   quality: {
@@ -176,32 +286,80 @@ export const wallConfig = {
     /** Frame time in ms above which resolution goes down, and below which it may return. */
     slowFrame: 20,
     fastFrame: 11,
+    /** With nobody touching anything the light moves so slowly that half the frames are enough. */
+    restAfter: 4,
+    restFrame: 0.03,
   },
 } as const
 
-/** Colours the wall remembers. Change `color` here, no new export needed. */
-export const memoryRegions: Record<RegionName, MemoryRegion> = {
-  berry: { id: 1, color: [0.560, 0.030, 0.034], roughness: 0.50, persistence: 0.45, threshold: 0.04, strength: 1 },
-  crown: { id: 2, color: [0.090, 0.235, 0.060], roughness: 0.60, persistence: 0.35, threshold: 0.04, strength: 1 },
-  seed: { id: 3, color: [0.860, 0.600, 0.230], roughness: 0.60, persistence: 0.45, threshold: 0.04, strength: 1 },
-  shardBerry: { id: 6, color: [0.560, 0.030, 0.034], roughness: 0.50, persistence: 0.7, threshold: 0.04, strength: 1 },
-  shardSeed: { id: 7, color: [0.860, 0.600, 0.230], roughness: 0.60, persistence: 0.7, threshold: 0.04, strength: 1 },
-  straw: { id: 8, color: [0.640, 0.455, 0.225], roughness: 0.85, persistence: 0.5, threshold: 0.03, strength: 1 },
+/**
+ * One day, hung on the places where the motifs are. Values in between follow a smooth curve that never overshoots.
+ * The sun wanders from the left over the top of the wall to the right, and the moon stands where it is painted.
+ */
+export const dayKeys: DayKey[] = [
+  // Vue, birds, TypeScript: cool and delicate
+  { hour: 7, at: 7, azimuth: 158, elevation: 23, sun: [1.05, 0.935, 0.8], sunPower: 0.52, sky: [0.84, 0.93, 1.09], skyPower: 0.41, softness: 0.075, leaves: 0.05, clouds: 0.04, air: 0.8, pigment: 0 },
+  // Pinia, the palm, the terminal friends: fresh
+  { hour: 9, at: 30, azimuth: 143, elevation: 26, sun: [1.02, 0.955, 0.87], sunPower: 0.6, sky: [0.91, 0.965, 1.04], skyPower: 0.4, softness: 0.07, leaves: 0.07, clouds: 0.04, air: 1, pigment: 0 },
+  // Seal, whale and icons: clear, neutral
+  { hour: 11, at: 47, azimuth: 120, elevation: 31, sun: [1.01, 0.98, 0.94], sunPower: 0.58, sky: [0.95, 0.98, 1.02], skyPower: 0.45, softness: 0.075, leaves: 0.04, clouds: 0.04, air: 0.9, pigment: 0 },
+  // The pond: broad and diffuse
+  { hour: 13, at: 74.6, azimuth: 97, elevation: 34, sun: [1.01, 0.985, 0.94], sunPower: 0.55, sky: [0.975, 0.985, 1.0], skyPower: 0.52, softness: 0.13, leaves: 0.075, clouds: 0.07, air: 1, pigment: 0 },
+  // Guitar and tennis: warm and longer
+  { hour: 16, at: 89.5, azimuth: 60, elevation: 25, sun: [1.08, 0.93, 0.71], sunPower: 0.66, sky: [0.86, 0.92, 1.03], skyPower: 0.34, softness: 0.075, leaves: 0.06, clouds: 0.04, air: 0.8, pigment: 0 },
+  // Straw hat and the broken glass: honey
+  { hour: 18.5, at: 104.6, azimuth: 38, elevation: 19.5, sun: [1.15, 0.86, 0.5], sunPower: 0.72, sky: [0.74, 0.78, 0.93], skyPower: 0.29, softness: 0.07, leaves: 0.055, clouds: 0.02, air: 0.55, pigment: 0.16 },
+  // The branch and 707. The curve runs level here: for a moment nothing moves
+  { hour: 19.12, at: 116.6, azimuth: 25, elevation: 15, sun: [1.17, 0.775, 0.42], sunPower: 0.54, sky: [0.57, 0.68, 0.9], skyPower: 0.3, softness: 0.06, leaves: 0.02, clouds: 0, air: 0.06, pigment: 0.05 },
+  { hour: 19.12, at: 120.4, azimuth: 23.5, elevation: 14.5, sun: [1.17, 0.75, 0.4], sunPower: 0.48, sky: [0.53, 0.65, 0.9], skyPower: 0.3, softness: 0.06, leaves: 0.015, clouds: 0, air: 0.06, pigment: 0 },
+  // The sun has gone, the room is blue
+  { hour: 20.2, at: 130, azimuth: 26, elevation: 16, sun: [1.0, 0.62, 0.5], sunPower: 0.1, sky: [0.4, 0.53, 0.86], skyPower: 0.32, softness: 0.12, leaves: 0, clouds: 0, air: 0.1, pigment: 0 },
+  // Moonlight from where the moon is painted
+  { hour: 22, at: 144, azimuth: 52, elevation: 27, sun: [0.6, 0.78, 1.06], sunPower: 0.165, sky: [0.22, 0.35, 0.7], skyPower: 0.1, softness: 0.09, leaves: 0, clouds: 0, air: 0.35, pigment: 0 },
+]
+
+/** Mineral pigments of the coloured pieces. The logos and plants have theirs in the picture `fresco_pigment`. */
+export const pigmentRegions: Record<RegionName, PigmentRegion> = {
+  /** The strawberries on the broken glass: `crown`, `berry` and `seed`. They never fade. The glass itself is pale like the plaster until a hand comes. */
+  crown: { id: 2, color: [0.105, 0.23, 0.07], roughness: 0.6, persistence: 0.35, density: 0.95, always: true },
+  berry: { id: 6, color: [0.46, 0.034, 0.034], roughness: 0.5, persistence: 0.45, density: 0.96, always: true },
+  seed: { id: 7, color: [0.8, 0.57, 0.24], roughness: 0.6, persistence: 0.45, density: 0.95, always: true },
+  straw: { id: 8, color: [0.59, 0.405, 0.195], roughness: 0.85, persistence: 0.5, density: 0.93 },
   /** The one plain ribbon round the hat. */
-  band: { id: 10, color: [0.520, 0.020, 0.022], roughness: 0.78, persistence: 0.5, threshold: 0.03, strength: 1 },
-  pixel: { id: 11, color: [0.065, 0.235, 0.215], roughness: 0.62, persistence: 0, threshold: 0.02, strength: 1 },
-  pixelEye: { id: 12, color: [0.012, 0.020, 0.022], roughness: 0.35, persistence: 0, threshold: 0, strength: 1 },
-  pixelBib: { id: 13, color: [0.80, 0.72, 0.56], roughness: 0.62, persistence: 0, threshold: 0.04, strength: 1 },
-  glass: { id: 14, color: [0.55, 0.578, 0.57], roughness: 0.16, persistence: 0.45, threshold: 0, strength: 1 },
-  felt: { id: 15, color: [0.52, 0.70, 0.06], roughness: 0.92, persistence: 0.3, threshold: 0.04, strength: 0.7 },
-  seam: { id: 16, color: [0.70, 0.72, 0.62], roughness: 0.75, persistence: 0.3, threshold: 0.04, strength: 0.7 },
+  band: { id: 10, color: [0.345, 0.012, 0.024], roughness: 0.78, persistence: 0.5, density: 0.97 },
+  pixel: { id: 11, color: [0.095, 0.2, 0.188], roughness: 0.62, persistence: 0.2, density: 0.92 },
+  pixelEye: { id: 12, color: [0.02, 0.026, 0.028], roughness: 0.35, persistence: 0.2, density: 0.95 },
+  pixelBib: { id: 13, color: [0.72, 0.64, 0.49], roughness: 0.62, persistence: 0.2, density: 0.9 },
+  glass: { id: 14, color: [0.55, 0.578, 0.57], roughness: 0.16, persistence: 0.45, density: 1 },
+  felt: { id: 15, color: [0.445, 0.485, 0.15], roughness: 0.92, persistence: 0.3, density: 0.9 },
+  seam: { id: 16, color: [0.7, 0.69, 0.6], roughness: 0.75, persistence: 0.3, density: 0.85 },
   /** The painted night. Its colours come from a picture, so the one given here is not used. */
-  night: { id: 17, color: [0.1, 0.2, 0.5], roughness: 0.9, persistence: 0.65, threshold: 0.03, strength: 1 },
+  night: { id: 17, color: [0.1, 0.2, 0.5], roughness: 0.9, persistence: 0.8, density: 0.94 },
+  /** Logos, pineapple, palm and the terminal. Colours from a picture as well. */
+  wash: { id: 18, color: [0.3, 0.3, 0.3], roughness: 0.86, persistence: 0.25, density: 0.9 },
 }
 
-/** Places the page can link to: wall y of the middle of the view. */
+/** Where colour wanders by itself. The painted night is missing on purpose: it waits for the evening. So is the broken glass, whose strawberries never fade. */
+export const colouredMotifs: Motif[] = [
+  { name: 'vue', x: -7.2, y: -5.6, size: 3.3 },
+  { name: 'vscode', x: 10.1, y: -14.7, size: 2.7 },
+  { name: 'typescript', x: -3.8, y: -17.4, size: 2.3 },
+  { name: 'terminal', x: 6, y: -27.6, size: 2.6 },
+  { name: 'pixel', x: 2.4, y: -28.4, size: 1.9 },
+  { name: 'palm', x: -11.4, y: -30, size: 3.4 },
+  { name: 'pineapple', x: -6.2, y: -33, size: 3.6 },
+  { name: 'git', x: 5.7, y: -61.2, size: 2.6 },
+  { name: 'tennis', x: 9.1, y: -91.1, size: 3 },
+  { name: 'hat', x: 5.4, y: -107.3, size: 4.4 },
+]
+
+/**
+ * Places the page can link to: wall y of the middle of the view, as far as the page reaches. Tech begins with the Vue logo
+ * at the very top, the night is the very end of the page.
+ */
 export const wallSections = [
-  { id: 'tech', label: 'Tech', y: -17.9 },
+  { id: 'tech', label: 'Tech', y: 0 },
   { id: 'interests', label: 'Interests', y: -88 },
-  { id: 'night', label: 'Night', y: -127 },
+  // STARRY NIGHT, off for now
+  // { id: 'night', label: 'Night', y: -Infinity },
 ] as const
